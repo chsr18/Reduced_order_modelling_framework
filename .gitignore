@@ -1,8 +1,8 @@
 # ID2433 multifidelity project: a whitelist repository.
 # Everything is ignored, then only what a viewer needs is tracked: the model
-# source code, the inputs the models read, the docs, and a few small final
-# summary results. Not tracked: large analysis output (every result folder is
-# rebuilt by running the scripts) and the scripts used only for checking,
+# source code, the inputs the models read and the docs. Not tracked: any
+# analysis results (every result folder is rebuilt by running the scripts,
+# and results are stored outside git) and the scripts used only for checking,
 # verifying, diagnosing or testing during development.
 # This file is the only gitignore that decides what is tracked; the
 # sub-project .gitignore files only add extra ignores.
@@ -95,9 +95,6 @@ refernences_highfidelity/
 !/reduced_order_model_ID2433/python_rom_coupled/*.py
 !/reduced_order_model_ID2433/python_scripts/*.py
 
-# Small final summary: peak-drift profiles and error table of the five records
-!/reduced_order_model_ID2433/results/simulink/five_records_summary/*
-
 # ===========================================================================
 # 4. ROM calibration and IDA
 # ===========================================================================
@@ -105,9 +102,6 @@ refernences_highfidelity/
 !/calibration_ROM_IDA/*.m
 !/calibration_ROM_IDA/ground_motions/*.at2
 !/calibration_ROM_IDA/ground_motions/*.AT2
-
-# Small final summary: the headline IDA and response-spectrum figures only
-!/calibration_ROM_IDA/results_*/*.png
 
 # ===========================================================================
 # Development-only scripts: checks, verification, diagnosis, tests, one-off

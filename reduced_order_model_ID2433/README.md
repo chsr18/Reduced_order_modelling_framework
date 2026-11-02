@@ -1,6 +1,6 @@
 # ID2433 Simulink project
 
-Start with **model_and_hysteresis_simulink** to work on the model. Open **results** to check existing plots and comparisons.
+Start with **model_and_hysteresis_simulink** to work on the model. The **results** folder is not in the repository: run `replay_and_tests/run_five_records_nltha_ID2433.m` to regenerate the plots and comparisons.
 
 ## Active hybrid backbone (Stories 4-5 updated October 14)
 
