@@ -95,6 +95,11 @@ refernences_highfidelity/
 !/reduced_order_model_ID2433/python_rom_coupled/*.py
 !/reduced_order_model_ID2433/python_scripts/*.py
 
+# Final plots only (built by python_scripts/build_results_final_ID2433.py):
+# ROM-vs-reference comparisons and drift profiles, four records. All other
+# results stay out of git.
+!/reduced_order_model_ID2433/results_final/**/*.png
+
 # ===========================================================================
 # 4. ROM calibration and IDA
 # ===========================================================================
