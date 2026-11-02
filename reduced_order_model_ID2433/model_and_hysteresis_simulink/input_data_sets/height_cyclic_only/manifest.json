@@ -1,0 +1,20 @@
+{
+  "created": "2026-09-27",
+  "description": "Height-pattern cyclic envelope only (active input before 2026-09-27)",
+  "envelope_sources": {
+    "simulink_model_ID2433/archive/input_data_before_hybrid_20260927/envelope_points_all_roof_drifts.csv": "1e7e519eba02a4a9b547df8ec7dc96736352b8011eb478faa4b6d04a45061328"
+  },
+  "yield_rule": "first displacement on the full-resolution first-loading path where F <= (1 - tolerance) * kUnload * d",
+  "yield_tolerance": 0.05,
+  "yield_histories": {
+    "1": "intermidiate_fidelity_ID2433/backbone_extraction_labeled",
+    "2": "intermidiate_fidelity_ID2433/backbone_extraction_labeled",
+    "3": "intermidiate_fidelity_ID2433/backbone_extraction_labeled",
+    "4": "intermidiate_fidelity_ID2433/backbone_extraction_labeled",
+    "5": "intermidiate_fidelity_ID2433/backbone_extraction_labeled"
+  },
+  "outputs": {
+    "envelope_points_all_roof_drifts.csv": "1e7e519eba02a4a9b547df8ec7dc96736352b8011eb478faa4b6d04a45061328",
+    "yield_points.csv": "6183e9afa8e015d9b4b52f7a1f6af35e3ea44da153a1a7472db1940f0e1db128"
+  }
+}

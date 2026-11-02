@@ -1,0 +1,136 @@
+# ID2433 multifidelity project: a whitelist repository.
+# Everything is ignored, then only what a viewer needs is tracked: the model
+# source code, the inputs the models read, the docs, and a few small final
+# summary results. Not tracked: large analysis output (every result folder is
+# rebuilt by running the scripts) and the scripts used only for checking,
+# verifying, diagnosing or testing during development.
+# This file is the only gitignore that decides what is tracked; the
+# sub-project .gitignore files only add extra ignores.
+
+*
+!*/
+
+# ---------------------------------------------------------------------------
+# Never descend into these: local-only, generated, backups or very large.
+# ---------------------------------------------------------------------------
+.git_old*/
+__pycache__/
+slprj/
+tmp/
+archive/
+deliverables/
+.codex-pptx-build/
+.claude/
+.agents/
+_backup_premodular/
+/references/
+/srishanth/
+refernences_highfidelity/
+**/references/
+
+# Root files
+!/.gitignore
+!/README.md
+
+# ===========================================================================
+# 1. High-fidelity OpenSees model (fibre sections)
+# ===========================================================================
+# Model, section data, analyses and plotting
+!/high_fidelity_ID2433/model_builder.py
+!/high_fidelity_ID2433/model_builder_2.py
+!/high_fidelity_ID2433/rc_section_data.py
+!/high_fidelity_ID2433/geometry.py
+!/high_fidelity_ID2433/geometry_psb.py
+!/high_fidelity_ID2433/read_record.py
+!/high_fidelity_ID2433/pushover_ID2433.py
+!/high_fidelity_ID2433/nltaID2433.py
+!/high_fidelity_ID2433/Moment_curvature_col1.py
+!/high_fidelity_ID2433/mom_curv_analysis_zero_len.py
+!/high_fidelity_ID2433/plot_momentCurvature.py
+!/high_fidelity_ID2433/plot_hf_pushover.py
+!/high_fidelity_ID2433/plot_model_schematic.py
+!/high_fidelity_ID2433/extract_imk_backbones.py
+# check_storey3.py is kept because extract_imk_backbones.py imports it
+!/high_fidelity_ID2433/check_storey3.py
+!/high_fidelity_ID2433/PUSHOVER_NOTES.md
+!/high_fidelity_ID2433/README.md
+
+# Inputs the model reads: Mander confined-concrete workbooks, El Centro record
+!/high_fidelity_ID2433/mander_model_confined_concrete.xlsx
+!/high_fidelity_ID2433/mander_model_confined_concrete_rowwise.xlsx
+!/high_fidelity_ID2433/elCentro.at2
+
+# ===========================================================================
+# 2. Intermediate-fidelity OpenSees model (lumped plasticity, IMK hinges)
+#    Code, docs and ground motions only. No results of any kind.
+# ===========================================================================
+!/intermidiate_fidelity_ID2433_lumped_plasticity/*.py
+!/intermidiate_fidelity_ID2433_lumped_plasticity/README.md
+!/intermidiate_fidelity_ID2433_lumped_plasticity/MODEL_WORKFLOW.md
+!/intermidiate_fidelity_ID2433_lumped_plasticity/ground_motions/*.AT2
+
+# ===========================================================================
+# 3. Reduced-order model (Simulink + Python)
+# ===========================================================================
+!/reduced_order_model_ID2433/README.md
+!/reduced_order_model_ID2433/requirements.txt
+
+# Simulink model, hysteresis law, parameters and ground motions
+!/reduced_order_model_ID2433/model_and_hysteresis_simulink/*.m
+!/reduced_order_model_ID2433/model_and_hysteresis_simulink/*.slx
+!/reduced_order_model_ID2433/model_and_hysteresis_simulink/README.md
+!/reduced_order_model_ID2433/model_and_hysteresis_simulink/ground_motions/*.at2
+!/reduced_order_model_ID2433/model_and_hysteresis_simulink/ground_motions/*.AT2
+
+# Model INPUT (not results): backbones and yield points. The ROM cannot run
+# without these.
+!/reduced_order_model_ID2433/model_and_hysteresis_simulink/input_data/*.csv
+!/reduced_order_model_ID2433/model_and_hysteresis_simulink/input_data/*.json
+!/reduced_order_model_ID2433/model_and_hysteresis_simulink/input_data_sets/*/*.csv
+!/reduced_order_model_ID2433/model_and_hysteresis_simulink/input_data_sets/*/*.json
+
+# Run scripts, Python ROM, coupled ROM, backbone builders and comparisons
+!/reduced_order_model_ID2433/replay_and_tests/*.m
+!/reduced_order_model_ID2433/python_rom/*.py
+!/reduced_order_model_ID2433/python_rom_coupled/*.py
+!/reduced_order_model_ID2433/python_scripts/*.py
+
+# Small final summary: peak-drift profiles and error table of the five records
+!/reduced_order_model_ID2433/results/simulink/five_records_summary/*
+
+# ===========================================================================
+# 4. ROM calibration and IDA
+# ===========================================================================
+!/calibration_ROM_IDA/*.py
+!/calibration_ROM_IDA/*.m
+!/calibration_ROM_IDA/ground_motions/*.at2
+!/calibration_ROM_IDA/ground_motions/*.AT2
+
+# Small final summary: the headline IDA and response-spectrum figures only
+!/calibration_ROM_IDA/results_*/*.png
+
+# ===========================================================================
+# Development-only scripts: checks, verification, diagnosis, tests, one-off
+# reports and patches. Listed last so they override the *.py rules above.
+# ===========================================================================
+check_*.py
+!/high_fidelity_ID2433/check_storey3.py
+verify_*.py
+validate_*.py
+diagnose_*.py
+test_*.py
+test_*.m
+tests/
+analyze_*.py
+locate_*.py
+report_*.py
+run_core_limit_study.py
+patch_*.py
+plot_explain_problem.py
+plot_hinge_comparison.py
+/high_fidelity_ID2433/reports/
+/calibration_ROM_IDA/results_storey_diagnosis/
+
+# Assistant instruction files are not part of the project
+CLAUDE.md
+AGENTS.md

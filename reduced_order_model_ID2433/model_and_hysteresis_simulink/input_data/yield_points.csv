@@ -1,0 +1,11 @@
+story,direction,dy_mm,force_on_history_at_dy_kN,kUnload_kN_per_mm,tolerance_below_initial_line,source_history
+1,positive,43.214992426651094,1730.5933570362936,42.153824764053304,0.05,intermidiate_fidelity_ID2433/backbone_extraction_labeled
+1,negative,-44.372887659835854,-1776.9625841533566,42.153824764053304,0.05,intermidiate_fidelity_ID2433/backbone_extraction_labeled
+2,positive,44.440223550887545,1528.1730473625805,36.19700980820018,0.05,intermidiate_fidelity_ID2433/backbone_extraction_labeled
+2,negative,-47.04713878750036,-1617.81745693196,36.19700980820018,0.05,intermidiate_fidelity_ID2433/backbone_extraction_labeled
+3,positive,40.75523472723636,1318.3062531443136,34.04938781658168,0.05,intermidiate_fidelity_ID2433/backbone_extraction_labeled
+3,negative,-43.155145577473334,-1395.9359736460076,34.04938781658168,0.05,intermidiate_fidelity_ID2433/backbone_extraction_labeled
+4,positive,41.5004953413928,1218.6295941978292,30.90970320571121,0.05,intermidiate_fidelity_ID2433/backbone_extraction_results/story4_modal_pattern_extended
+4,negative,-44.16763219874613,-1296.947982434144,30.90970320571121,0.05,intermidiate_fidelity_ID2433/backbone_extraction_results/story4_modal_pattern_extended
+5,positive,25.891011589923234,682.7525747739749,27.758163033476176,0.05,intermidiate_fidelity_ID2433/backbone_extraction_results/story5_modal_pattern
+5,negative,-19.43269195301008,-512.4450398404257,27.758163033476176,0.05,intermidiate_fidelity_ID2433/backbone_extraction_results/story5_modal_pattern

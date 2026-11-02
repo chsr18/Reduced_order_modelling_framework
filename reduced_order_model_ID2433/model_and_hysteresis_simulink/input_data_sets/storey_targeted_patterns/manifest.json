@@ -1,0 +1,24 @@
+{
+  "created": "2026-10-14",
+  "description": "Every story from a cyclic run under its own SRSS-conditioned modal pattern of the frame model; Stories 1-4 with an isolation pair so the target story sets its own strength; all five on the same 8 % story-drift protocol",
+  "envelope_sources": {
+    "intermidiate_fidelity_ID2433/backbone_extraction_results/story1_modal_pattern/backbone_data/story1_modal_pattern_backbone_points.csv": "1f2ff2373d79804001b7562d4aba0f6c9402dc46bd451b600e7eb7e273df77ce",
+    "intermidiate_fidelity_ID2433/backbone_extraction_results/story2_modal_pattern/backbone_data/story2_modal_pattern_backbone_points.csv": "64c5f08a2fc165558851df21a8a18cdbfcb755d6947a045c9962156f59111bc5",
+    "intermidiate_fidelity_ID2433/backbone_extraction_results/story3_modal_pattern/backbone_data/story3_modal_pattern_backbone_points.csv": "3c63e2241ea5e221f73e025e3d80abfbd1a95b188d22f69e9a40b10873306cb6",
+    "intermidiate_fidelity_ID2433/backbone_extraction_results/story4_modal_pattern_extended/backbone_data/story4_modal_pattern_extended_backbone_points.csv": "00cbbdaf03854a82cfdc5dd69728884094f4a2cd5406550e37749a510fe5b76d",
+    "intermidiate_fidelity_ID2433/backbone_extraction_results/story5_modal_pattern/backbone_data/story5_modal_pattern_backbone_points.csv": "ced6b2cbea482804851acfa480fe0d69718b9d96622c51e45e9e2279bc465de2"
+  },
+  "yield_rule": "first displacement on the full-resolution first-loading path where F <= (1 - tolerance) * kUnload * d",
+  "yield_tolerance": 0.05,
+  "yield_histories": {
+    "1": "intermidiate_fidelity_ID2433/backbone_extraction_results/story1_modal_pattern",
+    "2": "intermidiate_fidelity_ID2433/backbone_extraction_results/story2_modal_pattern",
+    "3": "intermidiate_fidelity_ID2433/backbone_extraction_results/story3_modal_pattern",
+    "4": "intermidiate_fidelity_ID2433/backbone_extraction_results/story4_modal_pattern_extended",
+    "5": "intermidiate_fidelity_ID2433/backbone_extraction_results/story5_modal_pattern"
+  },
+  "outputs": {
+    "envelope_points_all_roof_drifts.csv": "9385bbcdc7befe105ace26c6aa0d927348a086bfaa17d59c38ac67dc003f721b",
+    "yield_points.csv": "214649bab0439cf08338400146d236be69b727fa0990aec26d7c15e4bf368911"
+  }
+}
