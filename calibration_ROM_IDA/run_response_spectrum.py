@@ -1,8 +1,11 @@
 """Elastic response spectrum (Sa vs T) of a .AT2 ground motion -- single self-contained script.
 
-Edit the INPUTS block below (mainly GM_FILES) and run:
+Drop records into GM_DIR (the project's shared Building ID2433/ground_motions/) and run:
     python run_response_spectrum.py
-Each file in GM_FILES is treated as an independent record (each horizontal component run
+Every horizontal .AT2 / .at2 file in GM_DIR is picked up (list_records); vertical
+components (names ending -UP, -V, DWN or VER, as PEER NGA-West2 names them) are skipped.
+Set GM_FILES to a list of paths instead to run only those files.
+Each file is treated as an independent record (each horizontal component run
 separately on the planar model, FEMA P695 practice). A summary of Sa(TARGET_T) for all records
 is written to OUTDIR/Sa_summary_zeta<ZETA>.csv.
 
@@ -18,13 +21,8 @@ from pathlib import Path
 import numpy as np
 
 # ============================== INPUTS ==============================
-GM_FILES = [                              # <-- records to run (one spectrum per file)
-    "ground_motions/elCentro.at2",
-    "ground_motions/RSN900_LANDERS_YER270.AT2",
-    "ground_motions/RSN900_LANDERS_YER360.AT2",
-    "ground_motions/RSN953_NORTHR_MUL009.AT2",
-    "ground_motions/RSN953_NORTHR_MUL279.AT2",
-]
+GM_DIR = Path(__file__).resolve().parents[1] / "ground_motions"   # shared record folder of the project
+GM_FILES = None                           # None: every horizontal .AT2 in GM_DIR; or a list of paths
 ZETA = 0.05                               # damping ratio
 MASS = 1.0                                # SDOF mass; k = m*(2*pi/T)^2
 T_MIN, T_MAX, DT_T = 0.1, 4.0, 0.1        # period grid [s]
@@ -40,6 +38,84 @@ _NPTS_RE = re.compile(r"NPTS\s*=?\s*(\d+)", re.IGNORECASE)
 _DT_RE = re.compile(r"DT\s*=?\s*([-+]?\d*\.?\d+(?:[EeDd][-+]?\d+)?)", re.IGNORECASE)
 # Matches numbers even when fixed-width fields run together, e.g. "0.00630-0.00364"
 _FLOAT_RE = re.compile(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[Ee][-+]?\d+)?")
+# Vertical-component name endings used by PEER NGA-West2 (e.g. RSN953_NORTHR_MUL-UP,
+# RSN1244_CHICHI_CHY101-V, RSN169_IMPVALL.H_H-DLTDWN, RSN1787_HECTOR_HECVER)
+_VERTICAL_RE = re.compile(r"(-UP|-V|DWN|VER)$", re.IGNORECASE)
+
+
+def is_vertical(path):
+    """
+    PURPOSE:     Tell whether a record file is a vertical component.
+    INPUTS:      path - str or Path of a record file.
+    PROCESS:     match the file stem's ending against -UP, -V, DWN or VER
+                 (PEER NGA-West2 naming), case-insensitive.
+    OUTPUTS:     bool, True for a vertical component.
+    ASSUMPTIONS: PEER naming; a horizontal component whose name happens to end in
+                 one of these strings would be skipped (none in the FEMA P695 sets).
+    """
+    return bool(_VERTICAL_RE.search(Path(path).stem))
+
+
+def list_records(folder):
+    """
+    PURPOSE:     List every horizontal ground-motion record in a folder.
+    INPUTS:      folder - str or Path of the folder (not searched recursively).
+    PROCESS:     keep files whose extension is .at2 in any case (one entry per file,
+                 so Windows' case-insensitive matching cannot list a file twice);
+                 drop vertical components (is_vertical); sort by name.
+    OUTPUTS:     list of Path, sorted by file name; empty if the folder has no records.
+    ASSUMPTIONS: acceleration files are .AT2 (velocity .VT2 and displacement .DT2
+                 are ignored); sub-folders are ignored.
+    """
+    folder = Path(folder)
+    # INPUT:      entries of folder (files and sub-folders)
+    # OPERATION:  keep one entry if it is a horizontal .AT2 file
+    # OUTPUT:     list of Path, sorted by name
+    # STOPS WHEN: every entry has been checked
+    return sorted((p for p in folder.iterdir()
+                   if p.is_file() and p.suffix.lower() == ".at2" and not is_vertical(p)),
+                  key=lambda p: p.name.lower())  # main result: horizontal records
+
+
+# Every IDA record is labelled by its file name without extension, e.g.
+# RSN953_NORTHR_MUL009. (Until 2026-11-14 the first four records were labelled
+# GM-A1, GM-A2, GM-B1, GM-B2; the Simulink IDA results, results_ida_rom*/, still
+# use those labels.)
+# Records in a ground-motion folder that are never part of the IDA set.
+IDA_EXCLUDE = {"elcentro.at2"}
+
+
+def ida_record_catalog(folder, t1=1.84, zeta=0.05):
+    """Every IDA record in a folder with its label and unscaled Sa(T1).
+
+    PURPOSE:     One record list for both IDA drivers (OpenSees reference and
+                 Python ROM), so they run the same records scaled the same way.
+    INPUTS:      folder - str or Path holding PEER .AT2 files (acceleration in g);
+                 t1     - float, period used for scaling (s), default 1.84;
+                 zeta   - float, damping ratio of the scaling spectrum, default 0.05.
+    PROCESS:     1) list_records: horizontal .AT2 files sorted by name, minus
+                    IDA_EXCLUDE (El Centro);
+                 2) label = the file stem, e.g. RSN953_NORTHR_MUL009;
+                 3) read_at2 + response_spectrum at t1 (Duhamel's integral, exact
+                    for piecewise-linear ag, Chopra Sec. 5.2): Sa = omega^2 Sd in g.
+    OUTPUTS:     dict gm_id -> (Path of the record file, unscaled Sa(T1) in g),
+                 in file-name order.
+    ASSUMPTIONS: No free-vibration tail (same as the Sa summary CSV). Raises
+                 FileNotFoundError when the folder holds no IDA record.
+    """
+    files = [p for p in list_records(folder) if p.name.lower() not in IDA_EXCLUDE]
+    if not files:
+        raise FileNotFoundError(f"No IDA records (.AT2) found in {folder}")
+    catalog = {}
+    # INPUT:      files - horizontal .AT2 paths
+    # OPERATION:  read one record and compute its Sa(t1)
+    # OUTPUT:     catalog[gm_id] = (path, Sa in g)
+    # STOPS WHEN: every file has been read
+    for path in files:
+        _, dt, acc_g = read_at2(path)
+        sa_g = float(response_spectrum([t1], acc_g, dt, zeta, 1.0)["PSa_g"][0])
+        catalog[path.stem] = (path, sa_g)  # main update: one record
+    return catalog
 
 
 def read_at2(path):
@@ -188,8 +264,8 @@ def run_one(gm_file):
     """
     PURPOSE:     Compute, print and save the elastic response spectrum of one .AT2 record,
                  and return its Sa at the target period(s).
-    INPUTS:      gm_file - str, path of a PEER-style .AT2 file relative to this script
-                           (acceleration in g).
+    INPUTS:      gm_file - str or Path of a PEER-style .AT2 file, absolute or relative to
+                           this script (acceleration in g).
                  Module-level settings used: ZETA, MASS, T_MIN/T_MAX/DT_T, TARGET_T, FREE_VIB, OUTDIR.
     PROCESS:     1) read_at2 -> dt, acc_g;  2) response_spectrum on the period grid
                  T_MIN:DT_T:T_MAX (exact piecewise-linear Duhamel, Chopra Sec. 5.2);
@@ -248,19 +324,26 @@ def run_one(gm_file):
 
 def main():
     """
-    PURPOSE:     Run run_one on every record in GM_FILES and write a one-row-per-record
-                 summary of Sa(TARGET_T) for later IDA scaling.
-    INPUTS:      none (uses module-level GM_FILES, ZETA, TARGET_T, OUTDIR).
-    PROCESS:     call run_one per file, collect the returned dicts, print a summary table,
-                 save OUTDIR/Sa_summary_zeta<ZETA>.csv.
+    PURPOSE:     Run run_one on every record (GM_FILES, or every horizontal .AT2 in
+                 GM_DIR) and write a one-row-per-record summary of Sa(TARGET_T) for
+                 later IDA scaling.
+    INPUTS:      none (uses module-level GM_DIR, GM_FILES, ZETA, TARGET_T, OUTDIR).
+    PROCESS:     1) files = GM_FILES if given, else list_records(GM_DIR);
+                 2) call run_one per file, collect the returned dicts, print a summary
+                 table, save OUTDIR/Sa_summary_zeta<ZETA>.csv.
     OUTPUTS:     none returned; console summary and CSV file written.
-    ASSUMPTIONS: every record in GM_FILES is an independent single-component record.
+    ASSUMPTIONS: every record is an independent single-component record. Raises
+                 FileNotFoundError when no record is found.
     """
-    # INPUT:      GM_FILES - list of .AT2 paths (str)
+    files = GM_FILES if GM_FILES is not None else list_records(HERE / GM_DIR)
+    if not files:
+        raise FileNotFoundError(f"No .AT2 records found in {HERE / GM_DIR}")
+    print(f"{len(files)} records: " + ", ".join(Path(f).stem for f in files))
+    # INPUT:      files - list of .AT2 paths (str or Path)
     # OPERATION:  compute and save the spectrum of one record
     # OUTPUT:     rows - list of dicts (one per record) with PGA, Sa(T), Sd(T)
-    # STOPS WHEN: every file in GM_FILES has been processed
-    rows = [run_one(f) for f in GM_FILES]  # main update: one summary row per record
+    # STOPS WHEN: every file has been processed
+    rows = [run_one(f) for f in files]  # main update: one summary row per record
 
     keys = list(rows[0].keys())
     print("\n" + "=" * 72 + "\nSUMMARY  (zeta = %g)" % ZETA)

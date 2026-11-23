@@ -37,8 +37,12 @@ MODELS = [
      HERE / "results_ida_rom_storey_targeted_patterns" / "ida_summary.csv", "#eb6834", "s"),
 ]
 REFERENCE_STYLE = dict(color="#52514e", linestyle="--", linewidth=1.3, marker=".", markersize=7)
-RECORDS = {"GM-A1": "RSN953_NORTHR_MUL009", "GM-A2": "RSN953_NORTHR_MUL279",
-           "GM-B1": "RSN900_LANDERS_YER270", "GM-B2": "RSN900_LANDERS_YER360"}
+# Record label (file stem; load() relabels every table this way, since the
+# Simulink IDA results still say GM-A1..GM-B2) -> panel title.
+RECORDS = {"RSN953_NORTHR_MUL009": "RSN953 Northridge MUL009",
+           "RSN953_NORTHR_MUL279": "RSN953 Northridge MUL279",
+           "RSN900_LANDERS_YER270": "RSN900 Landers YER270",
+           "RSN900_LANDERS_YER360": "RSN900 Landers YER360"}
 STOREYS = (1, 2, 3, 4, 5)
 # INPUT:      STOREYS
 # OPERATION:  name one storey's drift-ratio column
@@ -56,6 +60,9 @@ def load():
                  for the ROM (a backbone-end run is censored), status
                  'completed' for the reference (non-converged = collapse, its
                  drifts are not meaningful).
+                 gm_id is rewritten as the record's file stem (from the 'record'
+                 column), so the Simulink tables (GM-A1..GM-B2) and the reference
+                 (file stems since 2026-11-14) pair up.
     OUTPUTS:     (reference DataFrame, list of ROM DataFrames in MODELS order),
                  each with a boolean column 'done'.
     ASSUMPTIONS: The CSVs were written by ida_rom_id2433.m and
@@ -63,14 +70,16 @@ def load():
     """
     reference = pd.read_csv(REFERENCE_FILE)
     reference["done"] = reference["status"] == "completed"
+    reference["gm_id"] = reference["record"].str.replace(r"\.at2$", "", case=False, regex=True)
     roms = []
     # INPUT:      MODELS - ROM summary files
-    # OPERATION:  read one summary and flag its completed runs
+    # OPERATION:  read one summary, relabel it by file stem, flag completed runs
     # OUTPUT:     roms - DataFrames in MODELS order
     # STOPS WHEN: both ROM summaries are read
     for _, path, _, _ in MODELS:
         table = pd.read_csv(path)
         table["done"] = table["status"] == "completed"
+        table["gm_id"] = table["record"].str.replace(r"\.at2$", "", case=False, regex=True)
         roms.append(table)  # main update: one ROM IDA
     return reference, roms
 
@@ -160,7 +169,7 @@ def plot_vs_sa(reference, roms, column, xlabel, file_name):
             notes.append(f"reference collapses at {collapse:.2f} g")
         ax.text(0.03, 0.97, "\n".join(notes), transform=ax.transAxes, va="top", fontsize=8,
                 color="#52514e")
-        ax.set_title(f"{gm_id}  {name}", fontsize=10)
+        ax.set_title(name, fontsize=10)
         ax.set_xlim(0, x_max)
         ax.set_ylim(0, 1.7)
         ax.grid(True, color="#e1e0d9", linewidth=0.6)
@@ -293,7 +302,7 @@ def plot_profiles(reference, roms):
                 if not match.empty:
                     ax.plot(match.iloc[0][IDR_COLUMNS].to_numpy(dtype=float), STOREYS,
                             label=label, **style)  # main update: one profile
-            ax.set_title(f"{gm_id}, Sa = {sa:.2f} g", fontsize=9)
+            ax.set_title(f"{RECORDS[gm_id]}, Sa = {sa:.2f} g", fontsize=9)
             ax.set_yticks(STOREYS)
             ax.grid(True, color="#e1e0d9", linewidth=0.6)
             ax.tick_params(labelsize=8)

@@ -194,7 +194,8 @@ function records = readRecords(here)
 %                (columns name, ..., Sa_T1.84_g), written by
 %                run_response_spectrum.py;
 %             2) for each record of recordCatalog, take the row whose name
-%                matches and the file ground_motions/<name>.AT2.
+%                matches and the file <project>/ground_motions/<name>.AT2
+%                (the shared record folder, one level above calibration_ROM_IDA).
 % OUTPUTS     records - 1 x 4 struct array with fields
 %               id         - char, e.g. 'GM-A1';
 %               name       - char, record name without extension;
@@ -215,7 +216,7 @@ for k = 1:numel(records)
     assert(nnz(match) == 1, 'ID2433:IdaSpectrum', ...
         'Sa_summary_zeta0.05.csv needs exactly one row for %s.', records(k).name);
     records(k).saUnscaled = spectra.('Sa_T1.84_g')(match);  % main update: Sa(T1) in g
-    records(k).file = fullfile(here, 'ground_motions', [records(k).name '.AT2']);
+    records(k).file = fullfile(fileparts(here), 'ground_motions', [records(k).name '.AT2']);  % shared folder
     assert(isfile(records(k).file), 'ID2433:IdaRecordFile', ...
         'Record file not found: %s', records(k).file);
 end

@@ -25,6 +25,15 @@ __all__ = [
 _C = 1.0
 _RESIDUAL_STRENGTH_RATIO = 0.05
 _STIFFNESS_FACTOR = 11.0
+# Energy capacity factor (rad) used to switch OFF the accelerated-reloading (A) and
+# unloading-stiffness (K) deterioration modes of IMKPeakOriented. It must not be 0:
+# OpenSees 3.7.1.2 computes beta = Ei / (Lamda*Fy - E_used) with no zero guard, so
+# with Lamda = 0 an elastic hinge (E_used = round-off ~1e-10) can get beta >> 1 at a
+# reversal and "fail" (moment -> 0). Seen 2026-11-14: hinge 302031 at 0.24 My lost
+# 327 008 kN mm in RSN1111 NIS090 at 0.50 g, t = 8.46 s, and Newton stalled for good.
+# With 1e9, beta ~ 1e-9 per excursion (mode effectively off); levels without the
+# bug gave identical drifts to 4 decimals. Until 2026-11-14 these were 0.0.
+_LAMBDA_OFF = 1.0e9
 
 
 def CreateIbarraMaterial(
@@ -58,7 +67,7 @@ def CreateIbarraMaterial(
         _RESIDUAL_STRENGTH_RATIO,
         thetaPneg, thetaPCneg, thetaUneg, Fy_neg, mcOverMy,
         _RESIDUAL_STRENGTH_RATIO,
-        Lamda_S, Lamda_C, 0.0, 0.0,
+        Lamda_S, Lamda_C, _LAMBDA_OFF, _LAMBDA_OFF,   # Lamda_A, Lamda_K off
         _C, _C, _C, _C, 1, 1,
     )
 
@@ -484,34 +493,40 @@ def build_intermediate_fidelity_model(gravity_results_dir=None):
     # # 6d. Define the Joint elements
     # =============================================================================
     #op.element('Joint2D', eleTag, Nd1, Nd2, Nd3, Nd4, NdC, Mat1, Mat2, Mat3, Mat4, MatC, LrgDspTag)
+    # Free faces (no beam or column attached: left face of column line 1, right face
+    # of line 4, top face of the roof joints) use material tag 0, which Joint2D treats
+    # as a rigid connection: the face rotation equals the panel rotation. They used the
+    # soft elastic material 49999 until 2026-11-13; those massless face rotations could
+    # spin (0.01 -> 1.3 rad at 1.3 % drift, RSN752 CAP090 0.30 g) and stop the analysis.
+    # The converged answer is the same (no moment on a free face); periods unchanged.
     
     lrgDsp = 0
     
     # Level 206
-    op.element('Joint2D', 40601, 206011, 206012, 206013, 206014, 206015, 305011, 206011, 49999, 49999, 40601, lrgDsp)
-    op.element('Joint2D', 40602, 206021, 206022, 206023, 206024, 206025, 305021, 206021, 49999, 206012, 40602, lrgDsp)
-    op.element('Joint2D', 40603, 206031, 206032, 206033, 206034, 206035, 305031, 206031, 49999, 206022, 40603, lrgDsp)
-    op.element('Joint2D', 40604, 206041, 206042, 206043, 206044, 206045, 305041, 49999, 49999, 206032, 40604, lrgDsp)
+    op.element('Joint2D', 40601, 206011, 206012, 206013, 206014, 206015, 305011, 206011, 0, 0, 40601, lrgDsp)
+    op.element('Joint2D', 40602, 206021, 206022, 206023, 206024, 206025, 305021, 206021, 0, 206012, 40602, lrgDsp)
+    op.element('Joint2D', 40603, 206031, 206032, 206033, 206034, 206035, 305031, 206031, 0, 206022, 40603, lrgDsp)
+    op.element('Joint2D', 40604, 206041, 206042, 206043, 206044, 206045, 305041, 0, 0, 206032, 40604, lrgDsp)
     
-    op.element('Joint2D', 40501, 205011, 205012, 205013, 205014, 205015, 304011, 205011, 305011, 49999, 40501, lrgDsp)
+    op.element('Joint2D', 40501, 205011, 205012, 205013, 205014, 205015, 304011, 205011, 305011, 0, 40501, lrgDsp)
     op.element('Joint2D', 40502, 205021, 205022, 205023, 205024, 205025, 304021, 205021, 305021, 205012, 40502, lrgDsp)
     op.element('Joint2D', 40503, 205031, 205032, 205033, 205034, 205035, 304031, 205031, 305031, 205022, 40503, lrgDsp)
-    op.element('Joint2D', 40504, 205041, 205042, 205043, 205044, 205045, 304041,  49999, 305041, 205032, 40504, lrgDsp)
+    op.element('Joint2D', 40504, 205041, 205042, 205043, 205044, 205045, 304041,  0, 305041, 205032, 40504, lrgDsp)
     
-    op.element('Joint2D', 40401, 204011, 204012, 204013, 204014, 204015, 303011, 204011, 304011, 49999, 40401, lrgDsp)
+    op.element('Joint2D', 40401, 204011, 204012, 204013, 204014, 204015, 303011, 204011, 304011, 0, 40401, lrgDsp)
     op.element('Joint2D', 40402, 204021, 204022, 204023, 204024, 204025, 303021, 204021, 304021, 204012, 40402, lrgDsp)
     op.element('Joint2D', 40403, 204031, 204032, 204033, 204034, 204035, 303031, 204031, 304031, 204022, 40403, lrgDsp)
-    op.element('Joint2D', 40404, 204041, 204042, 204043, 204044, 204045, 303041, 49999, 304041, 204032, 40404, lrgDsp)
+    op.element('Joint2D', 40404, 204041, 204042, 204043, 204044, 204045, 303041, 0, 304041, 204032, 40404, lrgDsp)
     
-    op.element('Joint2D', 40301, 203011, 203012, 203013, 203014, 203015, 302011, 203011, 303011, 49999, 40301, lrgDsp)
+    op.element('Joint2D', 40301, 203011, 203012, 203013, 203014, 203015, 302011, 203011, 303011, 0, 40301, lrgDsp)
     op.element('Joint2D', 40302, 203021, 203022, 203023, 203024, 203025, 302021, 203021, 303021, 203012, 40302, lrgDsp)
     op.element('Joint2D', 40303, 203031, 203032, 203033, 203034, 203035, 302031, 203031, 303031, 203022, 40303, lrgDsp)
-    op.element('Joint2D', 40304, 203041, 203042, 203043, 203044, 203045, 302041, 49999, 303041, 203032, 40304, lrgDsp)
+    op.element('Joint2D', 40304, 203041, 203042, 203043, 203044, 203045, 302041, 0, 303041, 203032, 40304, lrgDsp)
     
-    op.element('Joint2D', 40201, 202011, 202012, 202013, 202014, 202015, 301011, 202011, 302011, 49999, 40201, lrgDsp)
+    op.element('Joint2D', 40201, 202011, 202012, 202013, 202014, 202015, 301011, 202011, 302011, 0, 40201, lrgDsp)
     op.element('Joint2D', 40202, 202021, 202022, 202023, 202024, 202025, 301021, 202021, 302021, 202012, 40202, lrgDsp)
     op.element('Joint2D', 40203, 202031, 202032, 202033, 202034, 202035, 301031, 202031, 302031, 202022, 40203, lrgDsp)
-    op.element('Joint2D', 40204, 202041, 202042, 202043, 202044, 202045, 301041, 49999, 302041, 202032, 40204, lrgDsp)
+    op.element('Joint2D', 40204, 202041, 202042, 202043, 202044, 202045, 301041, 0, 302041, 202032, 40204, lrgDsp)
     
     # 6e. Define the leaning frame elements
     A_strut = 1e7

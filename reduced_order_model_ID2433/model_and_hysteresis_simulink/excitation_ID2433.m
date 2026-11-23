@@ -1,19 +1,21 @@
 %% Load the ground-motion excitation for the From Workspace block.
 % Run this script before simulation. Acceleration output is in mm/s^2.
-% Default: El Centro N-S (ground_motions/elCentro.at2) at scale 1.
+% Default: El Centro N-S (Building ID2433/ground_motions/elCentro.at2) at scale 1.
 % For another record or intensity, either set groundMotionFile /
 % groundMotionScale in the Command Window before running this script (both
-% stay set until you clear them), or uncomment one record line below. The
-% other four project records are in ground_motions/ (PEER AT2, in g):
-% groundMotionFile  = fullfile(fileparts(mfilename('fullpath')), 'ground_motions', 'RSN900_LANDERS_YER270.AT2');
-% groundMotionFile  = fullfile(fileparts(mfilename('fullpath')), 'ground_motions', 'RSN900_LANDERS_YER360.AT2');
-% groundMotionFile  = fullfile(fileparts(mfilename('fullpath')), 'ground_motions', 'RSN953_NORTHR_MUL009.AT2');
-% groundMotionFile  = fullfile(fileparts(mfilename('fullpath')), 'ground_motions', 'RSN953_NORTHR_MUL279.AT2');
+% stay set until you clear them), or uncomment one record line below. Every
+% project record is in the shared Building ID2433/ground_motions/ (PEER AT2, in g):
+% Shared record folder of the project (three levels up from this script).
+groundMotionFolder = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), ...
+    'ground_motions');
+% groundMotionFile  = fullfile(groundMotionFolder, 'RSN900_LANDERS_YER270.AT2');
+% groundMotionFile  = fullfile(groundMotionFolder, 'RSN900_LANDERS_YER360.AT2');
+% groundMotionFile  = fullfile(groundMotionFolder, 'RSN953_NORTHR_MUL009.AT2');
+% groundMotionFile  = fullfile(groundMotionFolder, 'RSN953_NORTHR_MUL279.AT2');
 % groundMotionScale = 1.0;                              % multiplier
 addpath(fileparts(mfilename('fullpath')));
 if ~exist('groundMotionFile', 'var') || isempty(groundMotionFile)
-    groundMotionFile = fullfile(fileparts(mfilename('fullpath')), ...
-        'ground_motions', 'elCentro.at2');
+    groundMotionFile = fullfile(groundMotionFolder, 'elCentro.at2');
 end
 if ~exist('groundMotionScale', 'var') || isempty(groundMotionScale)
     groundMotionScale = 1.0; % Multiplier of the original record.

@@ -23,7 +23,7 @@ except ImportError:                   # local fallback shipped with this project
     from read_record import read_record as _read_record
 
 # ---------------------------------------------------------------- settings
-RECORD_AT2 = os.path.join(mb.HERE, 'elCentro.at2')  # resolved next to this
+RECORD_AT2 = os.path.join(os.path.dirname(mb.HERE), 'ground_motions', 'elCentro.at2')  # shared record folder
 RECORD_DAT = os.path.join(mb.HERE, 'elCentro.dat')  # script, so it runs from
                                                    # any working directory
 G = 9.81 * 1000.0        # mm/s^2

@@ -58,7 +58,7 @@ function result = run_nltha_my_run_ID2433(varargin)
 root = fileparts(fileparts(mfilename('fullpath')));
 addpath(fullfile(root, 'model_and_hysteresis_simulink'), ...
         fullfile(root, 'replay_and_tests'));
-elCentroFile = fullfile(root, 'model_and_hysteresis_simulink', 'ground_motions', 'elCentro.at2');
+elCentroFile = fullfile(fileparts(root), 'ground_motions', 'elCentro.at2');  % shared record folder
 
 parser = inputParser;
 parser.addParameter('Out', '', @(v) ischar(v) || isstring(v));

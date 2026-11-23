@@ -1,8 +1,9 @@
 """IDA check of the coupled-storey ROM against the OpenSees reference IDA.
 
 For every run of the reference IDA (intermidiate_fidelity_ID2433_lumped_plasticity/ida_results/
-ida_summary.csv: 4 records, Sa(T1 = 1.84 s) in 0.05 g steps up to the first
-collapse) the Python ROM is run at the same scale factor with
+ida_summary.csv: every record in Building ID2433/ground_motions/, Sa(T1 = 1.84 s) in
+0.05 g steps up to the first collapse) the Python ROM is run at the same scale
+factor, on the same record file (the project's shared ground_motions/), with
 each model configuration (label = coupling mode + backbone set), by default
   none            current ROM, storey_targeted_patterns
   resrom          coupled (Patsialis & Taflanidis 2020, Eq. B.4), same backbone
@@ -40,7 +41,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import rom_id2433_coupled as rom  # noqa: E402
 
-REFERENCE_IDA = rom.ROOT.parent / "intermidiate_fidelity_ID2433_lumped_plasticity" / "ida_results" / "ida_summary.csv"
+REFERENCE_DIR = rom.ROOT.parent / "intermidiate_fidelity_ID2433_lumped_plasticity"
+REFERENCE_IDA = REFERENCE_DIR / "ida_results" / "ida_summary.csv"
+REFERENCE_GM_DIR = rom.GROUND_MOTION_DIR   # shared record folder, the files the reference IDA ran
 SIMULINK_IDA = (rom.ROOT.parent / "calibration_ROM_IDA" / "results_ida_rom_storey_targeted_patterns"
                 / "ida_summary.csv")
 OUT = rom.RESULTS / "ida_coupled_test"
@@ -57,7 +60,9 @@ def run_level(job):
 
     PURPOSE:     Worker of the IDA grid.
     INPUTS:      job - (gm_id, record file, sa_target_g, scale_factor, label, mode, set).
-    PROCESS:     simulate with the requested coupling; peak |drift| per storey
+    PROCESS:     read the record from REFERENCE_GM_DIR (the file the reference
+                 IDA ran), or by name through rom.read_ground_motion when it is
+                 not there; simulate with the requested coupling; peak |drift| per storey
                  over the run (up to the stop for a failed run); IDR % =
                  100 peak / storey height; MIDR and its storey; collapsed if the
                  run stopped early or MIDR >= COLLAPSE_DRIFT_PCT.
@@ -66,7 +71,8 @@ def run_level(job):
     """
     gm_id, record, sa, scale, label, mode, backbone_set = job
     backbone = rom.load_backbone(backbone_set)
-    gm = rom.read_ground_motion(record, scale)
+    record_path = REFERENCE_GM_DIR / record
+    gm = rom.read_ground_motion(record_path if record_path.is_file() else record, scale)
     res = rom.simulate(backbone, gm, coupling=rom.build_coupling(mode, backbone))
     idr = 100 * np.abs(res["interstory_displacement"]).max(axis=0) / STOREY_HEIGHTS_MM
     row = {"mode": label, "gm_id": gm_id, "sa_target_g": sa, "scale_factor": scale,
@@ -142,7 +148,11 @@ def main():
     runs.to_csv(OUT / "ida_rom_runs.csv", index=False)
 
     if SIMULINK_IDA.is_file() and "none" in labels:
-        sim = pd.read_csv(SIMULINK_IDA)[["gm_id", "sa_target_g", "midr_pct"]]
+        sim = pd.read_csv(SIMULINK_IDA)
+        # The Simulink IDA labels its records GM-A1..GM-B2; the reference (and so
+        # `runs`) uses the file stem. Relabel the Simulink rows by file stem.
+        sim["gm_id"] = sim["record"].str.replace(r"\.at2$", "", case=False, regex=True)
+        sim = sim[["gm_id", "sa_target_g", "midr_pct"]]
         chk = runs[runs["mode"] == "none"].merge(sim, on=["gm_id", "sa_target_g"],
                                                  suffixes=("_py", "_simulink"))
         print(f"Python 'none' vs Simulink ROM IDA: {len(chk)} common runs, median MIDR ratio "
@@ -181,13 +191,24 @@ def main():
     collapse = first_collapse(both).reindex(columns=["OpenSees"] + labels)
     collapse.to_csv(OUT / "collapse_sa.csv")
 
-    # Figure 1: MIDR vs Sa per record.
-    fig, axes = plt.subplots(1, 4, figsize=(18, 4.8), sharey=True)
+    # Figure 1: MIDR vs Sa per record, one panel per record (up to 6 per row).
+    gm_ids = sorted(ref["gm_id"].unique())
+    n_cols = min(len(gm_ids), 6)
+    n_rows = -(-len(gm_ids) // n_cols)                      # ceiling division
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(4.5 * n_cols, 4.8 * n_rows),
+                             sharey=True, squeeze=False)
+    axes = axes.ravel()
+    # INPUT:      axes beyond the number of records
+    # OPERATION:  hide one unused panel
+    # OUTPUT:     unused panels switched off
+    # STOPS WHEN: every unused panel is hidden
+    for ax in axes[len(gm_ids):]:
+        ax.set_visible(False)  # main update: unused panel hidden
     # INPUT:      both - reference and ROM rows
     # OPERATION:  one panel per record, one curve per model, collapse as an x
     # OUTPUT:     axes
-    # STOPS WHEN: all four records drawn
-    for ax, gm_id in zip(axes, sorted(ref["gm_id"].unique())):
+    # STOPS WHEN: every record drawn
+    for ax, gm_id in zip(axes, gm_ids):
         for model, (color, marker, ls) in style.items():
             d = both[(both.gm_id == gm_id) & (both.model == model)].sort_values("sa_target_g")
             y = d["midr_pct"].where(~d["collapsed"], COLLAPSE_DRIFT_PCT).clip(upper=COLLAPSE_DRIFT_PCT)
@@ -201,7 +222,12 @@ def main():
         ax.set_xlabel("MIDR (%)  [x = first collapse]")
         ax.set_xlim(0, COLLAPSE_DRIFT_PCT + 0.5)
         ax.grid(True, color="#e3e2dc", lw=0.6)
-    axes[0].set_ylabel("Sa(T1 = 1.84 s) (g)")
+    # INPUT:      first panel of every row
+    # OPERATION:  label the Sa axis of one row
+    # OUTPUT:     y labels
+    # STOPS WHEN: every row labelled
+    for ax in axes[::n_cols]:
+        ax.set_ylabel("Sa(T1 = 1.84 s) (g)")  # main update: one row's label
     axes[0].legend(frameon=False, loc="lower right")
     fig.tight_layout()
     fig.savefig(OUT / "midr_vs_sa.png", dpi=140)

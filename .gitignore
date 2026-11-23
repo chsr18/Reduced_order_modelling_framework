@@ -32,6 +32,12 @@ refernences_highfidelity/
 !/.gitignore
 !/README.md
 
+# Shared ground motions of every model (PEER AT2, in g): El Centro plus the
+# FEMA P695 far-field records. The original downloads in
+# ground_motions/source_downloads/ stay out of git.
+!/ground_motions/*.AT2
+!/ground_motions/*.at2
+
 # ===========================================================================
 # 1. High-fidelity OpenSees model (fibre sections)
 # ===========================================================================
@@ -55,19 +61,18 @@ refernences_highfidelity/
 !/high_fidelity_ID2433/PUSHOVER_NOTES.md
 !/high_fidelity_ID2433/README.md
 
-# Inputs the model reads: Mander confined-concrete workbooks, El Centro record
+# Inputs the model reads: Mander confined-concrete workbooks (El Centro is in
+# the shared /ground_motions/)
 !/high_fidelity_ID2433/mander_model_confined_concrete.xlsx
 !/high_fidelity_ID2433/mander_model_confined_concrete_rowwise.xlsx
-!/high_fidelity_ID2433/elCentro.at2
 
 # ===========================================================================
 # 2. Intermediate-fidelity OpenSees model (lumped plasticity, IMK hinges)
-#    Code, docs and ground motions only. No results of any kind.
+#    Code and docs only. No results of any kind.
 # ===========================================================================
 !/intermidiate_fidelity_ID2433_lumped_plasticity/*.py
 !/intermidiate_fidelity_ID2433_lumped_plasticity/README.md
 !/intermidiate_fidelity_ID2433_lumped_plasticity/MODEL_WORKFLOW.md
-!/intermidiate_fidelity_ID2433_lumped_plasticity/ground_motions/*.AT2
 
 # ===========================================================================
 # 3. Reduced-order model (Simulink + Python)
@@ -75,12 +80,10 @@ refernences_highfidelity/
 !/reduced_order_model_ID2433/README.md
 !/reduced_order_model_ID2433/requirements.txt
 
-# Simulink model, hysteresis law, parameters and ground motions
+# Simulink model, hysteresis law and parameters (records: /ground_motions/)
 !/reduced_order_model_ID2433/model_and_hysteresis_simulink/*.m
 !/reduced_order_model_ID2433/model_and_hysteresis_simulink/*.slx
 !/reduced_order_model_ID2433/model_and_hysteresis_simulink/README.md
-!/reduced_order_model_ID2433/model_and_hysteresis_simulink/ground_motions/*.at2
-!/reduced_order_model_ID2433/model_and_hysteresis_simulink/ground_motions/*.AT2
 
 # Model INPUT (not results): backbones and yield points. The ROM cannot run
 # without these.
@@ -95,18 +98,24 @@ refernences_highfidelity/
 !/reduced_order_model_ID2433/python_rom_coupled/*.py
 !/reduced_order_model_ID2433/python_scripts/*.py
 
-# Final plots only (built by python_scripts/build_results_final_ID2433.py):
-# ROM-vs-reference comparisons and drift profiles, four records. All other
-# results stay out of git.
-!/reduced_order_model_ID2433/results_final/**/*.png
+# results_final/ (built by python_scripts/build_results_final_ID2433.py) is no
+# longer tracked: it grows with every record. The few important results live
+# in /key_results/ (section 5).
 
 # ===========================================================================
 # 4. ROM calibration and IDA
 # ===========================================================================
 !/calibration_ROM_IDA/*.py
 !/calibration_ROM_IDA/*.m
-!/calibration_ROM_IDA/ground_motions/*.at2
-!/calibration_ROM_IDA/ground_motions/*.AT2
+
+# ===========================================================================
+# 5. Key results: the only results in git (a few MB). Rebuilt from the full,
+#    untracked result folders by key_results/collect_key_results.py.
+# ===========================================================================
+!/key_results/*.py
+!/key_results/README.md
+!/key_results/**/*.png
+!/key_results/**/*.csv
 
 # ===========================================================================
 # Development-only scripts: checks, verification, diagnosis, tests, one-off

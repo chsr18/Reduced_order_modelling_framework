@@ -10,7 +10,20 @@ Steps, for every record:
 Levels increase until the record collapses: the analysis no longer converges,
 or MIDR reaches COLLAPSE_DRIFT.
 
-    python ida_intermediate_fidelity_id2433.py
+Records: every horizontal .AT2 file in the shared Building ID2433/ground_motions/ (vertical components,
+named -UP, -V, DWN or VER by PEER, are skipped). Drop a record in the folder
+and it is analysed on the next run. Its unscaled Sa(T1) is computed here with
+the same method as calibration_ROM_IDA/run_response_spectrum.py, so no table
+needs updating. A record that already finished in ida_results/ida_summary.csv
+(it collapsed or reached the last level) is kept and not run again.
+Records run in parallel, one per worker process (default 12); each record's
+levels run in order. Progress: ida_results/<GM id>/record_rows.csv and ida_log.txt.
+--rerun-from LABEL=SA reruns chosen records from level SA upward with the
+current solver settings (e.g. after the 2026-11-13 convergence-test fix in
+nltha_intermediate_fidelity_id2433.py), keeping their stored levels below SA.
+
+    python ida_intermediate_fidelity_id2433.py [--workers 12]
+    python ida_intermediate_fidelity_id2433.py --rerun-from RSN752_LOMAP_CAP090=0.25 RSN900_LANDERS_YER360=0.75
 
 Writes, in ida_results/:
   ida_summary.csv        one row per run (Sa, scale factor, peaks, collapse)
@@ -22,6 +35,7 @@ Units: kN, mm, s; Sa in g.
 """
 
 import shutil
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -33,17 +47,17 @@ from nltha_intermediate_fidelity_id2433 import run_nltha
 
 
 FOLDER = Path(__file__).resolve().parent
-GM_DIR = FOLDER / "ground_motions"
+GM_DIR = FOLDER.parent / "ground_motions"   # shared record folder of the project
 OUT_DIR = FOLDER / "ida_results"
 
-# Unscaled Sa(T1 = 1.84 s, 5% damping) in g, from
-# calibration_ROM_IDA/results_response_spectrum/Sa_summary_zeta0.05.csv
-RECORDS = {
-    "GM-A1": ("RSN953_NORTHR_MUL009.AT2", 0.310969),
-    "GM-A2": ("RSN953_NORTHR_MUL279.AT2", 0.344500),
-    "GM-B1": ("RSN900_LANDERS_YER270.AT2", 0.231267),
-    "GM-B2": ("RSN900_LANDERS_YER360.AT2", 0.119716),
-}
+# The IDA record list (labels, files, unscaled Sa) comes from the one
+# response-spectrum script of the project, shared with the Python ROM IDA.
+sys.path.insert(0, str(FOLDER.parent / "calibration_ROM_IDA"))
+from run_response_spectrum import ida_record_catalog  # noqa: E402
+
+T1_S = 1.84          # fundamental period used for scaling (s)
+ZETA = 0.05          # damping ratio of the scaling spectrum
+WORKERS = 12         # records analysed at the same time (one process each)
 
 # Target Sa(T1) levels in g: 0.05, 0.10, ..., 2.00 (constant 0.05 g step).
 # INPUT:      k - level number, 1 to 40
@@ -62,6 +76,52 @@ ROOF_HEIGHT_MM = sum(STOREY_HEIGHTS_MM)              # 20100 mm, base to roof.
 # OUTPUT:     DRIFT_COLUMNS - 5 column names
 # STOPS WHEN: i reaches 5
 DRIFT_COLUMNS = [f"storey_{i}_drift_mm" for i in range(1, 6)]  # main update: one name
+
+
+def find_records(folder=GM_DIR):
+    """Every IDA record in the ground-motion folder with its unscaled Sa(T1).
+
+    PURPOSE:     Build the IDA record list from the files in the folder, so no
+                 record or Sa value is typed into this script.
+    INPUTS:      folder - Path of the folder holding PEER .AT2 files (acceleration in g).
+    PROCESS:     ida_record_catalog (calibration_ROM_IDA/run_response_spectrum.py):
+                 horizontal .AT2 files sorted by name, El Centro excluded, label =
+                 file stem (e.g. RSN953_NORTHR_MUL009), Sa = 5%-damped
+                 pseudo-spectral acceleration at T1_S.
+    OUTPUTS:     dict gm_id -> (record file name (str), unscaled Sa(T1) in g (float)),
+                 in file-name order.
+    ASSUMPTIONS: Raises FileNotFoundError when the folder holds no record.
+    """
+    catalog = ida_record_catalog(folder, T1_S, ZETA)
+    # INPUT:      catalog - gm_id -> (Path, Sa in g)
+    # OPERATION:  keep the file name of one record (dict comprehension)
+    # OUTPUT:     dict gm_id -> (file name, Sa in g)
+    # STOPS WHEN: every record is converted
+    return {gm_id: (path.name, sa) for gm_id, (path, sa) in catalog.items()}  # main result
+
+
+def finished_rows(summary_path, record_file):
+    """Rows of a record that already finished its IDA in an earlier run.
+
+    PURPOSE:     Let a new run skip records that are complete in ida_summary.csv.
+    INPUTS:      summary_path - Path of an existing ida_summary.csv (may not exist);
+                 record_file  - str, the record's file name.
+    PROCESS:     read the CSV; keep the record's rows; the record is finished
+                 when one row collapsed or the last level of SA_TARGETS_G was run.
+    OUTPUTS:     list of dict (one per run, as written by run_one_level) when
+                 finished, otherwise an empty list (the record is run again from
+                 the first level).
+    ASSUMPTIONS: The earlier run used the same SA_TARGETS_G grid.
+    """
+    if not summary_path.is_file():
+        return []
+    old = pd.read_csv(summary_path)
+    rows = old[old["record"] == record_file]
+    if rows.empty:
+        return []
+    collapsed = rows["collapsed"].astype(str).str.lower().eq("true")
+    done = collapsed.any() or rows["sa_target_g"].max() >= SA_TARGETS_G[-1] - 1e-9
+    return rows.to_dict("records") if done else []
 
 
 def read_peaks(output):
@@ -103,7 +163,7 @@ def run_one_level(gm_id, record_file, sa_unscaled_g, sa_target_g):
     """Run the frame model under one record scaled to one Sa(T1) target.
 
     PURPOSE:     Do one IDA point: scale the record, run NLTHA, report the peaks.
-    INPUTS:      gm_id         - str, record label such as "GM-A1";
+    INPUTS:      gm_id         - str, record label such as "RSN953_NORTHR_MUL009";
                  record_file   - str, AT2 file name inside GM_DIR (acceleration in g);
                  sa_unscaled_g - float > 0, unscaled Sa(T1 = 1.84 s, 5%) in g;
                  sa_target_g   - float > 0, wanted Sa(T1) in g.
@@ -206,54 +266,191 @@ def plot_vs_sa(table, column, xlabel, file_name):
     ax.set(xlabel=xlabel, ylabel="Sa(T1 = 1.84 s, 5%) (g)",
            title="ID2433 intermediate-fidelity IDA (red x = collapse)")
     ax.grid(True, alpha=0.3)
-    ax.legend()
+    n_curves = table["gm_id"].nunique()
+    ax.legend(fontsize=6 if n_curves > 8 else None, ncol=2 if n_curves > 8 else 1)
     fig.tight_layout()
     fig.savefig(OUT_DIR / file_name, dpi=200)
     plt.close(fig)
 
 
-def main():
-    """Run the full IDA: every record, increasing Sa(T1) until it collapses.
+def run_record(gm_id, record_file, sa_unscaled_g, start_sa_g=None, prior_rows=None):
+    """One record's whole IDA, in its own worker process.
 
-    PURPOSE:     Drive all IDA runs and save the summary table and curves.
-    INPUTS:      None (uses RECORDS, SA_TARGETS_G, COLLAPSE_DRIFT above).
-    PROCESS:     For each record, run SA_TARGETS_G in increasing order with
-                 run_one_level; rewrite ida_summary.csv after every run so an
-                 interrupted IDA keeps its finished runs; stop scaling a record
-                 at its first collapse; then plot MIDR and roof drift against Sa.
-    OUTPUTS:     OUT_DIR/ida_summary.csv, midr_vs_sa.png, roof_drift_vs_sa.png
-                 and one folder per run; returns nothing.
-    ASSUMPTIONS: Levels above the first collapse are not analysed
-                 (no resurrection check).
+    PURPOSE:     Unit of parallel work: the levels of one record must run in
+                 order (the IDA stops at the first collapse), records are
+                 independent of each other.
+    INPUTS:      gm_id         - str, record label (folder name under OUT_DIR);
+                 record_file   - str, AT2 file name inside GM_DIR (g);
+                 sa_unscaled_g - float > 0, unscaled Sa(T1) in g;
+                 start_sa_g    - float or None: first level to run (None = 0.05 g);
+                 prior_rows    - list of row dicts kept from an earlier run for
+                                 the levels below start_sa_g (None = none).
+    PROCESS:     For each level of SA_TARGETS_G from start_sa_g upward:
+                 run_one_level; append the row to OUT_DIR/<gm_id>/record_rows.csv
+                 (progress you can watch while the IDA runs); stop at the first
+                 collapse. The NLTHA console output goes to
+                 OUT_DIR/<gm_id>/ida_log.txt (appended on a rerun) so parallel
+                 records do not mix.
+    OUTPUTS:     list of dict, one row of ida_summary.csv per level (prior rows first).
+    ASSUMPTIONS: OpenSees warnings printed by the C++ library go to the parent
+                 console (they bypass Python's stdout redirection). A rerun
+                 overwrites the run folders of the levels it runs.
     """
-    OUT_DIR.mkdir(exist_ok=True)
-    results = []
-    # INPUT:      RECORDS - 4 records with their unscaled Sa (g)
-    # OPERATION:  run one record's IDA (inner loop below)
-    # OUTPUT:     rows appended to results
-    # STOPS WHEN: every record is done
-    for gm_id, (record_file, sa_unscaled_g) in RECORDS.items():
-        # INPUT:      SA_TARGETS_G - target Sa levels (g), increasing
+    import contextlib
+    folder = OUT_DIR / gm_id
+    folder.mkdir(parents=True, exist_ok=True)
+    rows = list(prior_rows or [])
+    start = SA_TARGETS_G[0] if start_sa_g is None else start_sa_g
+    with open(folder / "ida_log.txt", "a" if prior_rows else "w", encoding="utf-8") as log, \
+            contextlib.redirect_stdout(log):
+        print(f"{gm_id}: {record_file}, Sa(T1) = {sa_unscaled_g:.4f} g, from {start:.2f} g "
+              f"({len(rows)} levels kept)", flush=True)
+        # INPUT:      SA_TARGETS_G - target Sa levels (g), increasing, from `start`
         # OPERATION:  scale the record to one level, run NLTHA, save the row
-        # OUTPUT:     one row per level in results and ida_summary.csv
+        # OUTPUT:     rows; OUT_DIR/<gm_id>/record_rows.csv
         # STOPS WHEN: the record collapses or the last level is run
-        for sa_target_g in SA_TARGETS_G:
+        for sa_target_g in [s for s in SA_TARGETS_G if s >= start - 1e-9]:
             row = run_one_level(gm_id, record_file, sa_unscaled_g, sa_target_g)
-            results.append(row)  # main update: one IDA point
-            pd.DataFrame(results).to_csv(OUT_DIR / "ida_summary.csv", index=False)
+            rows.append(row)  # main update: one IDA point
+            pd.DataFrame(rows).to_csv(folder / "record_rows.csv", index=False)
             print(f"{gm_id} Sa = {sa_target_g:.2f} g (SF {row['scale_factor']:.2f}): "
                   f"{row['status']}, MIDR = {row['midr_pct']:.2f}% "
                   f"(storey {row['midr_storey']}), roof = {row['roof_drift_pct']:.2f}%",
                   flush=True)
             if row["collapsed"]:
                 break
+    return rows
 
-    table = pd.DataFrame(results)
+
+def write_summary(summary_path, rows_by_record, order):
+    """Write ida_summary.csv from every record finished so far.
+
+    PURPOSE:     Keep one summary file, in record order, while records finish
+                 in any order.
+    INPUTS:      summary_path   - Path of ida_summary.csv;
+                 rows_by_record - dict gm_id -> list of row dicts;
+                 order          - list of gm_id in file-name order.
+    PROCESS:     concatenate the rows of the finished records in `order`.
+    OUTPUTS:     None; writes the CSV.
+    ASSUMPTIONS: A record appears only once it has finished.
+    """
+    # INPUT:      order - record labels; rows_by_record - finished rows
+    # OPERATION:  take one finished record's rows (list comprehension)
+    # OUTPUT:     rows - flat list of row dicts
+    # STOPS WHEN: every label is visited
+    rows = [row for gm_id in order for row in rows_by_record.get(gm_id, [])]  # main update
+    pd.DataFrame(rows).to_csv(summary_path, index=False)
+
+
+def main():
+    """Run the full IDA: every record, increasing Sa(T1) until it collapses.
+
+    PURPOSE:     Drive all IDA runs and save the summary table and curves.
+    INPUTS:      --workers (default WORKERS = 12) on the command line; records
+                 from find_records; SA_TARGETS_G, COLLAPSE_DRIFT above.
+    PROCESS:     1) find_records: every IDA record in GM_DIR and its Sa(T1);
+                 2) a record already finished in ida_summary.csv keeps its rows
+                    and is skipped (finished_rows);
+                 3) the other records run in parallel, one record per worker
+                    process (run_record); ida_summary.csv is rewritten each time a
+                    record finishes, so an interrupted IDA keeps finished records;
+                 4) plot MIDR and roof drift against Sa.
+    OUTPUTS:     OUT_DIR/ida_summary.csv, midr_vs_sa.png, roof_drift_vs_sa.png
+                 and one folder per run; returns nothing.
+    ASSUMPTIONS: Levels above the first collapse are not analysed
+                 (no resurrection check). A record whose earlier IDA stopped part
+                 way is run again from the first level. A record whose worker
+                 raises an error is reported and left out of the summary.
+    """
+    import argparse
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--workers", type=int, default=WORKERS)
+    parser.add_argument("--rerun-from", nargs="+", default=[], metavar="LABEL=SA",
+                        help="rerun these records from level SA (g) upward with the "
+                             "current solver settings, keeping their stored levels below "
+                             "SA, e.g. RSN752_LOMAP_CAP090=0.25 RSN900_LANDERS_YER360=0.75; other "
+                             "finished records are kept as they are")
+    args = parser.parse_args()
+
+    OUT_DIR.mkdir(exist_ok=True)
+    summary_path = OUT_DIR / "ida_summary.csv"
+    records = find_records()
+    order = list(records)
+    # INPUT:      --rerun-from items LABEL=SA
+    # OPERATION:  parse one item (dict comprehension)
+    # OUTPUT:     rerun - gm_id -> start Sa (g)
+    # STOPS WHEN: every item is parsed
+    rerun = {item.split("=")[0]: float(item.split("=")[1]) for item in args.rerun_from}  # main update
+    unknown = set(rerun) - set(records)
+    if unknown:
+        raise SystemExit(f"Unknown record label(s) in --rerun-from: {sorted(unknown)}")
+    print(f"{len(records)} records in {GM_DIR}", flush=True)
+    rows_by_record, pending = {}, {}
+    # INPUT:      records - gm_id -> (file name, unscaled Sa in g)
+    # OPERATION:  keep a finished record's rows, or queue it for a worker
+    #             (a --rerun-from record keeps only its rows below the start level)
+    # OUTPUT:     rows_by_record (finished), pending (to run: file, Sa, start, prior rows)
+    # STOPS WHEN: every record is sorted
+    for gm_id, (record_file, sa_unscaled_g) in records.items():
+        previous = finished_rows(summary_path, record_file)
+        if gm_id in rerun:
+            start = rerun[gm_id]
+            prior = [r for r in previous if r["sa_target_g"] < start - 1e-9] if previous else []
+            if not previous and summary_path.is_file():
+                old = pd.read_csv(summary_path)
+                prior = old[(old["record"] == record_file) &
+                            (old["sa_target_g"] < start - 1e-9)].to_dict("records")
+            pending[gm_id] = (record_file, sa_unscaled_g, start, prior)
+            print(f"{gm_id}: rerun from {start:.2f} g, keeping {len(prior)} lower levels", flush=True)
+        elif previous:
+            rows_by_record[gm_id] = previous  # main update: finished record kept as is
+            print(f"{gm_id}: already finished ({len(previous)} runs), skipped", flush=True)
+        else:
+            pending[gm_id] = (record_file, sa_unscaled_g, None, None)
+    write_summary(summary_path, rows_by_record, order)
+    print(f"{len(pending)} records to run on {args.workers} workers", flush=True)
+
+    # Longest records first, so the slowest ones do not start last.
+    # INPUT:      pending - gm_id -> (file, Sa); GM_DIR files
+    # OPERATION:  sort the labels by file size (a proxy for record length)
+    # OUTPUT:     queue - labels, largest file first
+    # STOPS WHEN: every pending record is sorted
+    queue = sorted(pending, key=lambda g: (GM_DIR / pending[g][0]).stat().st_size,
+                   reverse=True)  # main update: run order
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        # INPUT:      queue - pending labels
+        # OPERATION:  submit one record's IDA (dict comprehension)
+        # OUTPUT:     futures - future -> gm_id
+        # STOPS WHEN: every pending record is submitted
+        futures = {pool.submit(run_record, g, *pending[g]): g for g in queue}  # main update
+        done = 0
+        # INPUT:      futures, in the order they finish
+        # OPERATION:  collect one record's rows and rewrite the summary
+        # OUTPUT:     rows_by_record; ida_summary.csv
+        # STOPS WHEN: every submitted record has finished or failed
+        for future in as_completed(futures):
+            gm_id = futures[future]
+            done += 1
+            try:
+                rows = future.result()
+            except Exception as exc:  # report and keep the other records going
+                print(f"[{done}/{len(futures)}] {gm_id}: FAILED ({exc!r})", flush=True)
+                continue
+            rows_by_record[gm_id] = rows  # main update: one finished record
+            write_summary(summary_path, rows_by_record, order)
+            last = rows[-1]
+            print(f"[{done}/{len(futures)}] {gm_id}: {len(rows)} levels, last "
+                  f"{last['sa_target_g']:.2f} g {last['status']}"
+                  f"{' (collapse)' if last['collapsed'] else ''}", flush=True)
+
+    table = pd.read_csv(summary_path)
+    table["collapsed"] = table["collapsed"].astype(str).str.lower().eq("true")
     plot_vs_sa(table, "midr_pct", "MIDR, max interstorey drift ratio (%)",
                "midr_vs_sa.png")
     plot_vs_sa(table, "roof_drift_pct", "Peak roof drift ratio (%)",
                "roof_drift_vs_sa.png")
-    print(f"IDA finished. Results: {OUT_DIR}")
+    print(f"IDA finished. Results: {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

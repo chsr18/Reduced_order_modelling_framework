@@ -3,7 +3,7 @@ function summary = run_workspace_extended_nltha_ID2433(outName, backboneSet, var
 % backboneSet selects the input as in workspace_ID2433 (default 'input_data').
 %
 % Name-value options:
-%   'Record'  PEER AT2 file in g  (default model_and_hysteresis_simulink/ground_motions/elCentro.at2)
+%   'Record'  PEER AT2 file in g  (default Building ID2433/ground_motions/elCentro.at2)
 %   'Scale'   multiplier applied to the record (default 1)
 %   'Plots'   false writes response.csv, response.mat and summary.json only
 %
@@ -17,7 +17,7 @@ backboneSet = char(backboneSet);
 
 root = fileparts(fileparts(mfilename('fullpath')));
 modelFolder = fullfile(root, 'model_and_hysteresis_simulink');
-defaultRecord = fullfile(modelFolder, 'ground_motions', 'elCentro.at2');
+defaultRecord = fullfile(fileparts(root), 'ground_motions', 'elCentro.at2');  % shared record folder
 
 parser = inputParser;
 parser.addParameter('Record', defaultRecord, @(v) ischar(v) || isstring(v));

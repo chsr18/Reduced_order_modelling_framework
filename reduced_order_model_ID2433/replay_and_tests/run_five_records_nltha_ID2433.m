@@ -3,7 +3,7 @@ function results = run_five_records_nltha_ID2433(varargin)
 %
 % PURPOSE
 %   Run the Simulink ROM (simulink_ID2433) under each of the five ground
-%   motions in model_and_hysteresis_simulink/ground_motions at scale 1, compare each
+%   motions in the shared Building ID2433/ground_motions at scale 1, compare each
 %   run with the matched intermediate-fidelity (OpenSees) run of the same
 %   record, then summarise all five comparisons in one table and figure.
 %
@@ -48,12 +48,12 @@ recordNames = {'elCentro.at2', 'RSN953_NORTHR_MUL009.AT2', ...
 
 results = struct('out_folder', {}, 'run', {}, 'comparison', {}, ...
     'comparison_folder', {});
-% INPUT:      recordNames - five AT2 file names in model_and_hysteresis_simulink/ground_motions
+% INPUT:      recordNames - five AT2 file names in Building ID2433/ground_motions
 % OPERATION:  simulate one record at scale 1 and compare it with its reference
 % OUTPUT:     results(k) - output folder, run summary and comparison summary
 % STOPS WHEN: all five records are done
 for k = 1:numel(recordNames)
-    file = fullfile(modelFolder, 'ground_motions', recordNames{k});
+    file = fullfile(fileparts(root), 'ground_motions', recordNames{k});  % shared record folder
     gm = load_ground_motion_ID2433(file, 1);
     fprintf('\n=== %d/%d: %s -> results/simulink/%s/ ===\n', k, numel(recordNames), ...
         gm.record_name, gm.run_tag);

@@ -2,7 +2,8 @@
 
 Drives the Python port of peak_oriented_step_ID2433.m (python_rom/rom_id2433.py,
 class PeakOrientedStorey) with short, hand-picked drift paths on the Storey 1
-backbone of the active set ('input_data'), and draws one idea per figure.
+backbone of the storey-targeted set ('storey_targeted_patterns', the set
+used by the final ROM), and draws one idea per figure.
 The drift paths are the worked example of model_and_hysteresis_simulink/README.md,
 section 6.4. Mode colours are the same in every figure: envelope = dark ink,
 unload = blue, reload = orange, return = green.
@@ -54,6 +55,8 @@ FRAME_COLOR = "#2a78d6"   # same convention as plot_hysteresis_replay_ID2433.py
 ROM_COLOR = "#eb6834"
 STEP_MM = 0.1             # drift increment of the scripted paths
 STOREY = 1
+# Backbone set of the final ROM (the same set as the replay of fig5/fig6).
+BACKBONE_SET = "storey_targeted_patterns"
 
 plt.rcParams.update({"font.size": 13, "axes.titlesize": 14,
                      "axes.labelsize": 13, "legend.fontsize": 12,
@@ -257,7 +260,7 @@ def mode_legend(ax, modes=(0, 1, 2, 3), loc="lower right"):
 def fig1_backbone(bb):
     """
     PURPOSE:     Slide figure of the Storey 1 backbone and its parameters.
-    INPUTS:      bb - Backbone of Storey 1 (input_data set)
+    INPUTS:      bb - Backbone of Storey 1 (BACKBONE_SET)
     PROCESS:     Backbone polyline with its envelope points, the k0 line through
                  the origin, both first-yield points, the plateau, the
                  post-capping softening and the ends of the calibrated range.
@@ -283,7 +286,8 @@ def fig1_backbone(bb):
                 "the three smallest-drift points)", xy=(20, 20 * bb.k_unload),
                 xytext=(-290, 1350), fontsize=12, color=INK, va="center",
                 arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8, shrinkB=4))
-    ax.text(95, 2120, "plateau ≈ 1955 kN", color=INK, fontsize=12)
+    fmax = max(bb.f_pos)  # peak force of the positive branch, kN
+    ax.text(95, fmax + 120, f"plateau ≈ {fmax:.0f} kN", color=INK, fontsize=12)
     ax.annotate("post-capping softening", xy=(290, bb.force(290)),
                 xytext=(195, 1500), fontsize=12, color=INK, ha="center",
                 arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8, shrinkB=4))
@@ -298,8 +302,8 @@ def fig1_backbone(bb):
                     "run stops: no extrapolation", xy=(dend, fend), xytext=txy,
                     ha=ha, va="center", fontsize=11, color=MUTED,
                     arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.8, shrinkB=6))
-    ax.set_xlim(-310, 350)
-    ax.set_ylim(-2350, 2400)
+    ax.set_xlim(min(-310, bb.d_neg[0] - 20), max(350, bb.d_pos[-1] + 20))
+    ax.set_ylim(-2600, 2600)
     ax.set_xlabel("Interstorey drift δ (mm)")
     ax.set_ylabel("Storey shear F (kN)")
     ax.set_title("Storey 1 backbone: the only calibrated input of the hysteresis law")
@@ -345,8 +349,8 @@ def fig2_rules(bb):
     # (a) below yield: back and forth on the backbone
     draw_path(a, pre, 0, len(pre["d"]) - 1)
     a.axvspan(bb.dy_neg, bb.dy_pos, color="#f4f3ef", zorder=0)
-    a.text(0, 2150, f"elastic range  dᵧ⁻ = {num(bb.dy_neg, 1)} mm … dᵧ⁺ = {num(bb.dy_pos, 1)} mm",
-           ha="center", fontsize=11, color=MUTED)
+    a.text(-77, 2230, f"elastic range  dᵧ⁻ = {num(bb.dy_neg, 1)} mm … dᵧ⁺ = {num(bb.dy_pos, 1)} mm",
+           ha="left", fontsize=11, color=MUTED)  # top-left corner, clear of the backbone
     a.text(6, -1550, "Reversals before first yield\nretrace the backbone:\n"
            "no loop, no hysteretic energy\n(only Rayleigh damping)",
            fontsize=12, color=INK, va="center")
@@ -376,7 +380,7 @@ def fig2_rules(bb):
 
     # (d) unload again, reload to the stored peak, then the backbone
     draw_legs(e, tr, history=[0, 1, 2], current=[3, 4, 5])
-    mark(e, -60, fm60, f"reversal\n(−60, {num(fm60)})", (-40, -2150))
+    mark(e, -60, fm60, f"reversal\n(−60, {num(fm60)})", (-28, -2060))  # kept inside the axes
     mark(e, d0b, 0, f"d₀ = {num(d0b, 1)} mm", (-45, 450), color=MODE_COLORS[1], ha="center")
     mark(e, 80, f80, f"target = stored peak\n(dₚ⁺, Fₚ⁺) = (80, {num(f80)})", (88, 1150),
          color=MODE_COLORS[2])
@@ -700,7 +704,7 @@ def main():
     ASSUMPTIONS: The replay folder exists for figures 5 and 6.
     """
     OUT.mkdir(parents=True, exist_ok=True)
-    bb = load_backbone("input_data")[STOREY - 1]
+    bb = load_backbone(BACKBONE_SET)[STOREY - 1]
     fig1_backbone(bb)
     fig2_rules(bb)
     fig3_nested_loops(bb)

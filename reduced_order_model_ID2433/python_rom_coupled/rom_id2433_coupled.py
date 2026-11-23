@@ -88,7 +88,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]          # reduced_order_model_ID2433
 MODEL_DIR = ROOT / "model_and_hysteresis_simulink"
-GROUND_MOTION_DIR = MODEL_DIR / "ground_motions"
+GROUND_MOTION_DIR = ROOT.parent / "ground_motions"   # shared record folder of the project
 RESULTS = ROOT / "results" / "python"               # Python ROM runs, one folder per record
 SIMULINK_RESULTS = ROOT / "results" / "simulink"    # Simulink runs and OpenSees references
 COMPARE_SCRIPT = ROOT / "python_scripts" / "compare_workspace_nltha_to_intermediate_ID2433.py"
@@ -893,7 +893,7 @@ def read_ground_motion(record, scale=1.0):
 
     PURPOSE:     Ground acceleration input of the ROM.
     INPUTS:      record - str/Path, an AT2 file, or a file name in
-                 model_and_hysteresis_simulink/ground_motions; scale - float > 0.
+                 the shared Building ID2433/ground_motions; scale - float > 0.
     PROCESS:     Header 'NPTS = n, DT = dt' (NGA-West2 and the El Centro file);
                  units must be g; samples after the header line, up to an
                  optional '*** End Data'; time = (0..npts) dt; acceleration =
@@ -941,6 +941,54 @@ def read_ground_motion(record, scale=1.0):
 # TIME INTEGRATION
 # =============================================================================
 
+def integration_grid(gm, dt_max=0.002):
+    """Integration times and ground input that land on every record sample.
+
+    PURPOSE:     Choose the integration time step so that every sample of the
+                 ground-motion record is an integration point, then build the
+                 ground acceleration at every integration time.
+    INPUTS:      gm - GroundMotion (read_ground_motion): time_s (s, shape
+                 (npts + 1,), uniform spacing record_dt_s, starting at 0) and
+                 acceleration_mm_s2 (mm/s^2, same shape);
+                 dt_max - float > 0, largest allowed time step (s).
+    PROCESS:     1) m = ceil(record_dt / dt_max) sub-steps per record interval
+                    (1e-9 tolerance so 0.01 / 0.002 gives exactly 5);
+                 2) dt = record_dt / m, the largest step <= dt_max that divides
+                    the record step exactly;
+                 3) step j lies in record interval i = j // m at sub-step
+                    r = j % m; time t = i * record_dt + r * dt;
+                 4) ag = (1 - r/m) a[i] + (r/m) a[i+1] (linear interpolation,
+                    as the From Workspace block), so at r = 0 ag is the record
+                    sample itself, with no round-off from searching the times.
+    OUTPUTS:     (t, ag, dt): t - integration times (s), shape (npts * m + 1,),
+                 ending exactly at gm.end_time_s; ag - ground acceleration
+                 (mm/s^2), same shape; dt - integration step (s), float.
+    ASSUMPTIONS: uniform record sampling (true for PEER AT2 files). Records
+                 sampled at 0.01 s or 0.02 s give dt = 0.002 s exactly, the
+                 same grid as before this function existed; 0.005 s records
+                 give dt = 0.005/3 s and 0.0039 s records 0.00195 s.
+                 Simulink keeps its own MaxStep of 2 ms, so for 0.005 s and
+                 0.0039 s records this grid is not the Simulink one.
+                 Same function as rom_id2433.integration_grid.
+    """
+    rec_dt = gm.record_dt_s
+    a = gm.acceleration_mm_s2
+    m = int(math.ceil(rec_dt / dt_max - 1e-9))
+    dt = rec_dt / m
+    n_steps = (a.size - 1) * m
+    i, r = np.divmod(np.arange(n_steps + 1), m)   # record interval, sub-step
+    frac = r / m                                  # position inside the interval, 0..1
+    i_next = np.minimum(i + 1, a.size - 1)        # last point (r = 0) uses a[-1] only
+    t = i * rec_dt + r * dt
+    # INPUT:      a - record samples (mm/s^2), shape (npts + 1,); i, i_next, frac
+    # OPERATION:  linear interpolation at every integration time (vectorised
+    #             over all n_steps + 1 times, replaces an explicit loop)
+    # OUTPUT:     ag - mm/s^2, shape (n_steps + 1,)
+    # STOPS WHEN: every integration time is filled
+    ag = (1.0 - frac) * a[i] + frac * a[i_next]  # main update: ground input
+    return t, ag, dt
+
+
 def simulate(backbone, gm, dt_max=0.002, matrices=None, coupling=None):
     """Nonlinear time history of the ROM under one record (central difference).
 
@@ -949,8 +997,10 @@ def simulate(backbone, gm, dt_max=0.002, matrices=None, coupling=None):
     INPUTS:      backbone - list of 5 Backbone (load_backbone);
                  gm - GroundMotion (read_ground_motion);
                  dt_max - float, largest time step (s); the step is
-                 end_time / ceil(end_time / dt_max) so the run ends exactly at
-                 the record end; default 2 ms = Simulink's MaxStep;
+                 record_dt / ceil(record_dt / dt_max), so every record sample
+                 is an integration point and the run ends exactly at the
+                 record end (integration_grid); default 2 ms = Simulink's
+                 MaxStep;
                  matrices - RomMatrices or None (rom_matrices());
                  coupling - Coupling (build_coupling) or None (= 'none').
     PROCESS:     Explicit central difference for
@@ -983,16 +1033,8 @@ def simulate(backbone, gm, dt_max=0.002, matrices=None, coupling=None):
     coupling = coupling or build_coupling("none", backbone, mats)
     M, C, Ts = mats.M, coupling.C, mats.Ts
     S, K_add = coupling.S, coupling.K_add
-    end = gm.end_time_s
-    n_steps = int(math.ceil(end / dt_max - 1e-9))
-    dt = end / n_steps
-    t = np.arange(n_steps + 1) * dt
-    t[-1] = end
-    # INPUT:      record samples gm.time_s (s), gm.acceleration_mm_s2 (mm/s^2)
-    # OPERATION:  linear interpolation at every integration time (vectorised)
-    # OUTPUT:     ag - mm/s^2, shape (n_steps + 1,)
-    # STOPS WHEN: every time step is interpolated
-    ag = np.interp(t, gm.time_s, gm.acceleration_mm_s2)  # main update: ground input
+    t, ag, dt = integration_grid(gm, dt_max)
+    n_steps = t.size - 1
 
     m_dt2 = M / dt ** 2
     c_2dt = C / (2.0 * dt)

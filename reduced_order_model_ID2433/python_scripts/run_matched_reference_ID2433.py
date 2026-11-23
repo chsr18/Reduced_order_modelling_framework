@@ -31,7 +31,7 @@ import matplotlib.pyplot as plt
 ROOT = Path(__file__).resolve().parents[1]
 INTERMEDIATE = ROOT.parent / "intermidiate_fidelity_ID2433_lumped_plasticity"
 RESULTS = ROOT / "results"
-ELCENTRO = ROOT / "model_and_hysteresis_simulink" / "ground_motions" / "elCentro.at2"
+ELCENTRO = ROOT.parent / "ground_motions" / "elCentro.at2"   # shared record folder
 ENVELOPE = ROOT / "model_and_hysteresis_simulink" / "input_data" / "envelope_points_all_roof_drifts.csv"
 # 206043 selects the exact rightmost line (201043..206043) used by the cyclic
 # backbone. Never use the source script's default output folder.

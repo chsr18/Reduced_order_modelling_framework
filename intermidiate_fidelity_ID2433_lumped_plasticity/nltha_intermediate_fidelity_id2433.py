@@ -7,9 +7,9 @@ Every run is saved in its own folder inside nltha_results/:
 With no arguments this runs El Centro N-S at scale 1:
     python nltha_intermediate_fidelity_id2433.py
 Another record or intensity:
-    python nltha_intermediate_fidelity_id2433.py --record ground_motions/RSN953_NORTHR_MUL009.AT2 --scale 2.5
-El Centro plus every AT2 in ground_motions/ that has no completed folder yet
-(drop a new record into ground_motions/ and run this):
+    python nltha_intermediate_fidelity_id2433.py --record ../ground_motions/RSN953_NORTHR_MUL009.AT2 --scale 2.5
+El Centro plus every AT2 in the shared Building ID2433/ground_motions/ that has
+no completed folder yet (drop a new record into that folder and run this):
     python nltha_intermediate_fidelity_id2433.py --all
 From Python, for example an IDA driver:
     rows, summary = run_nltha(record=path, scale_factor=2.5, output=folder)
@@ -36,15 +36,61 @@ from model_builder import build_intermediate_fidelity_model
 
 # Defaults, used when a run does not name its own record, scale or folder
 FOLDER = Path(__file__).resolve().parent
-DEFAULT_RECORD = FOLDER.parent / "high_fidelity_ID2433" / "elCentro.at2"
+DEFAULT_RECORD = FOLDER.parent / "ground_motions" / "elCentro.at2"
 DEFAULT_SCALE_FACTOR = 1.0
 # Folder of the additional records; --all runs every AT2 file found here.
-GM_DIR = FOLDER / "ground_motions"
+GM_DIR = FOLDER.parent / "ground_motions"   # shared record folder of the project
 # Every run, El Centro included, gets its own folder here (see default_output).
 RECORD_RESULTS_DIR = FOLDER / "nltha_results"
 # Node 306 is the stable global control point used by cyclic_pushover_original.py.
 TOP_NODE = 306
 ANALYSIS_DT = 0.005         # Integration step (s); reduced to the record's DT if finer.
+# Convergence test of every transient step: (type, tolerance, max iterations).
+# NormUnbalance = 2-norm of the out-of-balance force vector (kN and kN mm), so a
+# step is accepted only when the dynamic equilibrium M a + C v + R(u) = -M 1 ag
+# holds. Until 2026-11-13 this was ("NormDispIncr", 1e-7, 80), which checks only
+# that the displacement increment stopped changing: on hard steps the
+# KrylovNewton fallback then accepted out-of-balance states (40 kN seen in
+# RSN752 CAP090 at Sa 0.25 g), and releasing them later gave a spurious storey
+# velocity of about 4.5 m/s and a false collapse. Runs where plain Newton
+# converged at every step are unaffected by the change (checked at 0.20 g on
+# the same record: peak storey drifts within 3 %).
+CONVERGENCE_TEST = ("NormUnbalance", 1.0e-3, 80)
+# Multi-level convergence ladder for one transient step (same idea as
+# TRY_LEVELS in cyclic_pushover_ID2433_1_modularchanges.py, adapted to time
+# stepping). Each level: (name, step divisor relative to the analysis step,
+# NormUnbalance tolerance, max iterations). A step first tries every algorithm
+# in SOLVER_ALGORITHMS at L0; if all fail it is split into substeps of the next
+# level (L0 -> L1: 4 substeps, L1 -> L2: 4, ...), and each substep again tries
+# every algorithm, splitting further only where needed. The smallest step
+# (dt/256) equals the previous rule (halve up to 8 times). L3 and L4 loosen the
+# tolerance to 1e-2 (still tiny against storey shears of hundreds of kN); the
+# number of steps accepted at each level is written to run_summary.json.
+# The test type stays NormUnbalance at every level: a displacement-increment
+# test must not be used as a fallback (see CONVERGENCE_TEST).
+SOLVER_LEVELS = (
+    ("L0", 1, CONVERGENCE_TEST[1], CONVERGENCE_TEST[2]),
+    ("L1", 4, 1.0e-3, 200),
+    ("L2", 16, 1.0e-3, 300),
+    ("L3", 64, 1.0e-2, 500),
+    ("L4", 256, 1.0e-2, 1000),
+)
+# Linear system of equations. It is defined again after EVERY failed attempt
+# (reset_after_failed_attempt): in OpenSees 3.7.1.2 a failed op.analyze restores
+# the nodes and elements correctly, but the transient integrator keeps a stale
+# copy of the response, and the next step starts from it (checked 2026-11-13:
+# after one failed attempt at 2.0 s of RSN953_NORTHR_MUL009 x 3 the roof velocity reversed sign
+# and the acceleration jumped by about 1.3 g in a single step, for every solver
+# type and also with all hinges elastic). Defining the system again makes the
+# analysis re-read the (correct) nodal state before the next attempt; a run with
+# a forced failure before every step then matches the run without failures.
+SYSTEM = ("SparseGeneral", "-piv")
+SOLVER_ALGORITHMS = (
+    ("Newton",),
+    ("KrylovNewton",),
+    ("NewtonLineSearch", "-type", "Bisection"),
+    ("ModifiedNewton", "-initial"),
+)
 PROGRESS_INTERVAL_SECONDS = 5.0
 BASE_ELEMENTS = (30101, 30102, 30103, 30104, 5011)  # Includes leaning column.
 G = 9810.0                 # Acceleration in mm/s^2 for a record given in g.
@@ -184,6 +230,24 @@ def save_results(rows, summary, output, plots=True):
         plt.close(fig)
 
 
+def reset_after_failed_attempt():
+    """
+    PURPOSE:     Clear the stale transient-integrator state left by a failed
+                 op.analyze attempt, so the next attempt starts from the last
+                 committed (converged) state.
+    INPUTS:      none (acts on the current OpenSees analysis).
+    PROCESS:     define the linear system again with SYSTEM; OpenSees then calls
+                 domainChanged() before the next analyze, and the integrator
+                 re-reads displacement, velocity and acceleration from the nodes,
+                 which the failed attempt had already restored correctly.
+    OUTPUTS:     None.
+    ASSUMPTIONS: Called only after a failed attempt (time already restored). The
+                 cost is one re-sizing of the system, negligible next to the
+                 failed attempt itself. See the comment on SYSTEM for the check.
+    """
+    op.system(*SYSTEM)
+
+
 def run_nltha(top_node=TOP_NODE, output=None, record=DEFAULT_RECORD,
               scale_factor=DEFAULT_SCALE_FACTOR, analysis_dt=ANALYSIS_DT, plots=True):
     """Build the gravity-loaded model, apply one scaled record, and save the histories.
@@ -223,8 +287,8 @@ def run_nltha(top_node=TOP_NODE, output=None, record=DEFAULT_RECORD,
 
     op.constraints("Transformation")
     op.numberer("RCM")
-    op.system("SparseGeneral", "-piv")
-    op.test("NormDispIncr", 1.0e-7, 80, 0)
+    op.system(*SYSTEM)
+    op.test(*CONVERGENCE_TEST, 0)   # force-based: see CONVERGENCE_TEST above
     op.algorithm("Newton")
     op.integrator("Newmark", 0.5, 0.25)
     op.analysis("Transient")
@@ -249,21 +313,58 @@ def run_nltha(top_node=TOP_NODE, output=None, record=DEFAULT_RECORD,
         rows.append(row)
 
     failed_attempts = 0
-    def advance(dt, depth=0):
+    steps_per_level = {name: 0 for name, *_ in SOLVER_LEVELS}
+    steps_per_algorithm = {algo[0]: 0 for algo in SOLVER_ALGORITHMS}
+
+    def advance(dt, level=0):
+        """
+        PURPOSE:     Advance the transient analysis by dt seconds using the
+                     multi-level convergence ladder SOLVER_LEVELS.
+        INPUTS:      dt    - step length to complete (s, float > 0)
+                     level - index into SOLVER_LEVELS (0 for a full analysis step)
+        PROCESS:     1. set the NormUnbalance test with this level's tolerance and
+                        iteration limit;
+                     2. try each algorithm of SOLVER_ALGORITHMS for one step dt;
+                        the first that converges is committed and recorded;
+                     3. if all fail and a deeper level exists, split dt into
+                        n = divisor(level+1) / divisor(level) equal substeps and
+                        advance each at level+1 (recursively).
+        OUTPUTS:     None; commits the step(s), appends rows, updates
+                     failed_attempts, steps_per_level, steps_per_algorithm.
+        ASSUMPTIONS: op.analyze restores the last committed state on failure
+                     (checked through the time). Raises RuntimeError when the
+                     deepest level fails, which the IDA treats as non-convergence.
+        """
         nonlocal failed_attempts
+        name, divisor, tol, n_iter = SOLVER_LEVELS[level]
         start = op.getTime()
-        for algorithm in ("Newton", "KrylovNewton"):
-            op.algorithm(algorithm)
+        op.test(CONVERGENCE_TEST[0], tol, n_iter, 0)
+        # INPUT:      SOLVER_ALGORITHMS (tuples of op.algorithm arguments)
+        # OPERATION:  try one algorithm for one step of length dt
+        # OUTPUT:     committed step + row on success; failed_attempts on failure
+        # STOPS WHEN: an algorithm converges or all have been tried
+        for algorithm in SOLVER_ALGORITHMS:
+            op.algorithm(*algorithm)
             if op.analyze(1, dt) == 0:
+                steps_per_level[name] += 1          # main update: accepted step count
+                steps_per_algorithm[algorithm[0]] += 1
                 record_row()
                 return
             failed_attempts += 1
+            reset_after_failed_attempt()            # drop the stale integrator state
             if abs(op.getTime() - start) > 1e-8:
                 raise RuntimeError("Failed step did not restore the committed time.")
-        if depth == 8:
-            raise RuntimeError(f"Analysis failed to converge at {start:.6f} s.")
-        advance(dt / 2, depth + 1)
-        advance(dt / 2, depth + 1)
+        if level + 1 == len(SOLVER_LEVELS):
+            raise RuntimeError(
+                f"Analysis failed to converge at {start:.6f} s "
+                f"(all levels L0-{name} and algorithms tried, dt = {dt:.3e} s).")
+        n_sub = SOLVER_LEVELS[level + 1][1] // divisor
+        # INPUT:      n_sub substeps of length dt / n_sub
+        # OPERATION:  advance one substep at the next level of the ladder
+        # OUTPUT:     the full step dt committed in pieces
+        # STOPS WHEN: all n_sub substeps are done (or a deeper failure raises)
+        for _ in range(n_sub):
+            advance(dt / n_sub, level + 1)          # main update: substep at level+1
 
     summary = dict(status="running", top_node=top_node, record=str(record),
                    record_name=record.stem,
@@ -271,6 +372,9 @@ def run_nltha(top_node=TOP_NODE, output=None, record=DEFAULT_RECORD,
                    record_npts=len(acceleration) - 1,
                    record_pga_g=max(map(abs, acceleration)),
                    record_dt_s=record_dt, analysis_dt_s=analysis_dt,
+                   convergence_test=list(CONVERGENCE_TEST),
+                   solver_levels=[list(level) for level in SOLVER_LEVELS],
+                   solver_algorithms=[" ".join(algo) for algo in SOLVER_ALGORITHMS],
                    scale_factor=scale_factor, gravity_displacement_mm=gravity_disp,
                    requested_end_time_s=duration,
                    story_nodes=story_nodes,
@@ -303,6 +407,8 @@ def run_nltha(top_node=TOP_NODE, output=None, record=DEFAULT_RECORD,
         op.wipeAnalysis()
         summary.update(completed_end_time_s=rows[-1]["time_s"], saved_rows=len(rows),
                        failed_attempts=failed_attempts,
+                       steps_per_level=steps_per_level,
+                       steps_per_algorithm=steps_per_algorithm,
                        peak_displacement_mm=max(abs(r["top_node_disp_mm"]) for r in rows),
                        peak_base_shear_kN=max(abs(r["base_shear_kN"]) for r in rows),
                        peak_interstorey_drifts_mm={
