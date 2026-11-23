@@ -32,11 +32,13 @@ refernences_highfidelity/
 !/.gitignore
 !/README.md
 
-# Shared ground motions of every model (PEER AT2, in g): El Centro plus the
-# FEMA P695 far-field records. The original downloads in
-# ground_motions/source_downloads/ stay out of git.
-!/ground_motions/*.AT2
-!/ground_motions/*.at2
+# Shared ground motions of every model (in g). Only El Centro (the OpenSees
+# example record) and the README are tracked. The FEMA P695 records (*.AT2)
+# come from the PEER NGA-West2 database, which does not grant redistribution;
+# ground_motions/README.md lists them and how to download them. The original
+# downloads in ground_motions/source_downloads/ stay out of git too.
+!/ground_motions/elCentro.at2
+!/ground_motions/README.md
 
 # ===========================================================================
 # 1. High-fidelity OpenSees model (fibre sections)
