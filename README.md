@@ -274,3 +274,12 @@ calibrated-range guard.
   force, matching the ROM's reference definition.
 - Backbone displacements are interstorey displacements relative to the gravity
   equilibrium state.
+
+## License and citation
+
+The code in this repository is released under the [MIT License](LICENSE).
+If you use it in your work, please cite it using [`CITATION.cff`](CITATION.cff)
+(GitHub shows this as "Cite this repository" on the repository page).
+
+The El Centro record and the published data the models are built from
+remain the property of their original sources.
