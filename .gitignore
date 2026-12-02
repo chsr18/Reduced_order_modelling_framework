@@ -31,6 +31,8 @@ refernences_highfidelity/
 # Root files
 !/.gitignore
 !/README.md
+!/LICENSE
+!/CITATION.cff
 
 # Shared ground motions of every model (in g). Only El Centro (the OpenSees
 # example record) and the README are tracked. The FEMA P695 records (*.AT2)

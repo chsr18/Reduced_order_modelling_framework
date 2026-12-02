@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Reduced-order modelling framework for a five-storey RC frame (Building ID2433)"
+abstract: >-
+  Multifidelity seismic modelling of a five-storey reinforced concrete frame:
+  an OpenSees fibre (high-fidelity) model, an OpenSees lumped-plasticity
+  (intermediate-fidelity) model, and a five-degree-of-freedom reduced-order
+  model with peak-oriented storey hysteresis calibrated from cyclic pushover,
+  validated by nonlinear time-history and incremental dynamic analysis.
+type: software
+authors:
+  - family-names: "Cholleti"
+    given-names: "Srishanth Reddy"
+    affiliation: "Indian Institute of Technology Madras"
+repository-code: "https://github.com/chsr18/Reduced_order_modelling_framework"
+license: MIT
+date-released: "2026-12-02"
+keywords:
+  - reduced-order model
+  - earthquake engineering
+  - OpenSees
+  - incremental dynamic analysis
+  - reinforced concrete frame
