@@ -83,6 +83,7 @@ refernences_highfidelity/
 # ===========================================================================
 !/reduced_order_model_ID2433/README.md
 !/reduced_order_model_ID2433/requirements.txt
+!/reduced_order_model_ID2433/docs/README_peak_oriented_ID2433.md
 
 # Simulink model, hysteresis law and parameters (records: /ground_motions/)
 !/reduced_order_model_ID2433/model_and_hysteresis_simulink/*.m

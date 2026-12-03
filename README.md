@@ -1,285 +1,207 @@
-# ID2433 — multifidelity model of a five-storey frame
+# Reduced-order modelling framework for seismic response: Building ID2433
 
-Two models of the same building, and the calibration chain that connects them:
+A five-degree-of-freedom **reduced-order model (ROM)** of a five-storey reinforced
+concrete moment frame, calibrated from a detailed OpenSees frame model and
+validated against it by nonlinear time-history analysis (NLTHA) and incremental
+dynamic analysis (IDA) over the 42 FEMA P695 far-field records.
 
-- **`intermidiate_fidelity_ID2433_lumped_plasticity/`** — an OpenSees frame model (concentrated
-  plasticity, IMK peak-oriented hinges, leaning column for P-Delta). It provides
-  the storey force-displacement backbones through cyclic pushover, and the
-  reference nonlinear time-history analysis (NLTHA).
-- **`reduced_order_model_ID2433/`** — a five-degree-of-freedom reduced-order model
-  (ROM) in Simulink. One nonlinear spring per storey, peak-oriented hysteresis,
-  backbones taken from the frame model.
+The ROM runs a 30 s earthquake record in under a second, so it can replace the
+frame model inside IDA and seismic risk studies where thousands of runs are needed.
 
-The chain:
+Undergraduate research project (CE4901, CE4902 and CE4050) by **Cholleti Srishanth
+Reddy**, Department of Civil Engineering, IIT Madras, guided by **Prof. Prakash
+Singh Badal**.
 
-```
-OpenSees frame model
-  ├─ modal analysis ─────────────► storey load patterns (SRSS of the frame's modes)
-  ├─ cyclic pushover ────────────► storey backbones (force vs interstorey drift)
-  │                                   │
-  │                                   ▼
-  │                            Simulink ROM input (envelope + yield points)
-  │                                   │
-  │                                   ▼
-  └─ El Centro NLTHA ──────────► compared with ─► Simulink El Centro run
-```
+## The building
 
-## What is in this repository
+Building ID 2433 from the archetype set of Badal and Sinha (2019), *Archetypical
+SMRF Buildings* (technical report).
 
-- **Source code** for both models and every step between them.
-- **The inputs the ROM reads**: the storey backbones, their yield points and the
-  El Centro record.
-- **The extraction data those backbones were selected from**: every completed
-  reversal point of the pushover runs, the chosen envelope and each run's
-  summary (about 290 kB), so the numbers in `input_data` can be traced back
-  rather than taken on trust.
+- 5-storey RC special moment-resisting frame, 3 bays of 8.2 m, total height 20.1 m
+- Leaning column tied to the frame by axially rigid links, to carry P-Delta effects
+- First-mode period T1 = 1.84 s; 5 % Rayleigh damping on modes 1 and 3
 
-**No analysis output is included.** Every result folder named below is created
-by running the scripts.
+## Three models
 
-### Tracing a backbone point
+| Model | Folder | Role |
+| --- | --- | --- |
+| High fidelity (HF): fibre-section frame, Mander confined concrete | `high_fidelity_ID2433/` | Most detailed model; pushover and NLTHA. Used to check the section and hinge assumptions. |
+| Intermediate fidelity (IF): elastic elements with IMK peak-oriented hinges (Haselton et al. parameters) | `intermidiate_fidelity_ID2433_lumped_plasticity/` | **Reference model.** Gives the storey backbones (cyclic pushover) and the reference NLTHA and IDA. |
+| Reduced order (ROM): one nonlinear shear spring per storey, peak-oriented hysteresis | `reduced_order_model_ID2433/` | The model this project builds. Simulink version, plus a Python port used for IDA. |
 
 ```
-backbone_extraction_labeled/backbone_data/
-  story_3_load_reversal_points.csv   every completed reversal
-  first_loading_path.csv             the outward first-loading path
-        │  envelope  = largest |force| at each drift level and direction
-        │  yield      = where the force first falls 5% below kUnload·d
-        ▼
-reduced_order_model_ID2433/.../input_data/
-  envelope_points_all_roof_drifts.csv   the curve the ROM interpolates
-  yield_points.csv                      where each storey starts dissipating
+IF frame model (OpenSees)
+  ├─ modal analysis ──► one load pattern per storey (SRSS of modes 1-3)
+  ├─ cyclic pushover ─► storey backbones (storey shear vs interstorey drift)
+  │                         │
+  │                         ▼
+  │                   ROM input: envelope + yield points (CSV, committed)
+  │                         │
+  │                         ▼
+  └─ NLTHA / IDA ─────► compared with ◄── ROM NLTHA / IDA (Simulink or Python)
 ```
 
-For Storeys 4 and 5 the same chain starts in
-`results/backbone_story{4,5}_frame_modal_pattern/backbone_data/`, where
-`storyN_frame_modal_pattern_backbone_points.csv` is the selected envelope.
-`input_data/hybrid_backbone_manifest.json` records the source file and SHA-256
-of each part.
+## Main results
 
-### Keeping the ROM input in step with the frame model
+ROM (storey-targeted backbones) against the IF frame, 42 FEMA P695 far-field
+records, 579 IDA levels completed by both models. Full tables and figures are in
+[`key_results/`](key_results/README.md).
 
-The ROM input is **built from** the extraction, not maintained by hand. Change
-the OpenSees model, and the input follows:
-
-```bash
-cd intermidiate_fidelity_ID2433_lumped_plasticity
-python backbone_extraction.py                        # re-extract what changed
-python backbone_extraction_story5_modal_pattern.py
-
-cd ../reduced_order_model_ID2433
-python python_scripts/build_hybrid_backbone_ID2433.py    # rewrite input_data
-python python_scripts/build_input_data_sets_ID2433.py    # and the backbone sets
-```
-
-To find out whether the committed input still matches the extraction it came
-from, without writing anything:
-
-```bash
-python python_scripts/build_hybrid_backbone_ID2433.py --check
-```
-
-It rebuilds in memory, compares, and exits non-zero naming anything that drifted.
-
-Each extraction writes `backbone_data/first_loading_path.csv` beside its
-reversal points: the outward first-loading path only, a few hundred kB instead
-of the 80-140 MB full step history, which is what the yield rule needs. The
-build prefers that file and falls back to the full history when a run predates
-it. Storeys 1-3 of the active backbone are taken from a frozen envelope,
-`reduced_order_model_ID2433/archive/input_data_before_hybrid_20260927/`, because 35
-of their 77 points were picked from full-resolution local extrema at and above
-3% drift rather than from reversal points.
-
-On the MATLAB side the link is guarded: `load_backbone_ID2433.m` refuses to load
-a `yield_points.csv` whose `kUnload` disagrees with the envelope beside it.
-
-## Requirements
-
-| For | Needs |
+| Measure | Result |
 | --- | --- |
-| OpenSees extraction and reference NLTHA | Python 3 with `openseespy`, `numpy`, `pandas`, `matplotlib` |
-| Simulink ROM | MATLAB with Simulink (built and tested on R2025b) |
-| Comparison plots | Python 3 with `numpy`, `pandas`, `matplotlib` (`pip install -r reduced_order_model_ID2433/requirements.txt`) |
+| Peak interstorey drift ratio (MIDR), median error | 12 % (median ROM / frame ratio 0.99, no overall bias) |
+| Peak roof drift, median error | 7 % |
+| Peak drift of every storey, median error | 14 % |
+| Same critical storey as the frame | 53 % of levels exactly, 80 % counting near ties |
+| Median capacity | ROM 0.72 g (end of calibrated backbone) vs frame collapse 0.84 g |
+| Speed | Python ROM 18 to 64 times faster than the Simulink ROM, same response to 0.012 % |
 
-## Quick start — run the ROM and compare it with the reference
+The ROM is accurate below about 2 % drift. Above about 4 % drift it concentrates
+damage in storey 1, while the frame spreads it over storeys 2 to 4, because
+uncoupled storey springs cannot carry the beam bending that ties storeys together.
 
-The backbones are already extracted and committed, so steps 1 and 2 below are
-optional. To go straight to the model, in MATLAB:
+![ROM vs frame IDA curves](key_results/ida/rom_vs_reference_midr_vs_sa.png)
+
+## Repository map
+
+| Path | Contents |
+| --- | --- |
+| `ground_motions/` | El Centro record, and the list of the 42 FEMA P695 records with download steps |
+| `high_fidelity_ID2433/` | HF fibre model, section data, moment-curvature, pushover and NLTHA scripts; notes in `PUSHOVER_NOTES.md` |
+| `intermidiate_fidelity_ID2433_lumped_plasticity/` | IF model, modal load patterns, cyclic pushover extraction, reference NLTHA and IDA; see `MODEL_WORKFLOW.md` |
+| `reduced_order_model_ID2433/model_and_hysteresis_simulink/` | Simulink ROM, hysteresis law, and the **ROM input** (`input_data/`, `input_data_sets/`) |
+| `reduced_order_model_ID2433/python_rom/` | Python port of the ROM (used for the IDA) |
+| `reduced_order_model_ID2433/python_rom_coupled/` | Experimental coupled-storey ROM |
+| `reduced_order_model_ID2433/python_scripts/` | Backbone builders, comparison and plotting scripts |
+| `reduced_order_model_ID2433/replay_and_tests/` | MATLAB run scripts for the Simulink ROM |
+| `calibration_ROM_IDA/` | ROM IDA (Python and Simulink) and ROM-vs-frame IDA comparison |
+| `key_results/` | The only results kept in git: IDA and NLTHA summary tables and figures |
+
+More detail on the ROM is in [`reduced_order_model_ID2433/README.md`](reduced_order_model_ID2433/README.md),
+and the hysteresis rules are in
+[`reduced_order_model_ID2433/docs/README_peak_oriented_ID2433.md`](reduced_order_model_ID2433/docs/README_peak_oriented_ID2433.md).
+
+## Quick start (Python only, about one minute)
+
+Needs Python 3 with `openseespy`, `numpy`, `pandas` and `matplotlib`:
+
+```bash
+pip install openseespy -r reduced_order_model_ID2433/requirements.txt
+cd reduced_order_model_ID2433
+
+# 1. Reference: El Centro on the IF frame model (about 40 s)
+python python_scripts/run_matched_reference_ID2433.py
+
+# 2. ROM: same record (under 1 s); compares itself with step 1 automatically
+python python_rom/rom_id2433.py --record elCentro.at2 --scale 1
+```
+
+Results go to `reduced_order_model_ID2433/results/` (not tracked). The comparison
+figures are in `results/python/elCentro_scale_1/rom_hybrid/comparison/`, for
+example `full_response_overlay.png`. Expected peaks:
+
+| Response | ROM peak (mm) | Frame peak (mm) | Difference | History correlation |
+| --- | ---: | ---: | ---: | ---: |
+| Storey 1 | 39.4 | 39.2 | +0.4 % | 0.96 |
+| Storey 2 | 47.0 | 42.3 | +11.2 % | 0.97 |
+| Storey 3 | 46.0 | 42.7 | +7.6 % | 0.96 |
+| Storey 4 | 41.9 | 46.2 | -9.4 % | 0.91 |
+| Storey 5 | 36.6 | 43.2 | -15.4 % | 0.85 |
+| Roof | 175.6 | 192.7 | -8.9 % | 0.97 |
+
+Add `--set storey_targeted_patterns` to use the backbone set from the IDA. Any
+PEER `.AT2` record in `ground_motions/` works with `--record <file> --scale <factor>`.
+
+### Simulink version
+
+Needs MATLAB with Simulink (built on R2025b). In MATLAB:
 
 ```matlab
 cd reduced_order_model_ID2433/model_and_hysteresis_simulink
 workspace_ID2433            % masses, damping, backbones, initial hysteresis states
 excitation_ID2433           % El Centro record -> ag_input
-open_system('simulink_ID2433')
+open_system('simulink_ID2433')   % then click Run
 ```
 
-Click **Run**. The model has no scopes: the 20-channel response is logged to the
-workspace as `out.response`. Then show and save it:
-
-```matlab
-addpath('../replay_and_tests')
-show_latest_simulink_results_ID2433
-```
-
-Figures open (storey and roof displacement histories, hysteresis loops, floor
-accelerations, peaks) and are saved with `response.csv` in
-`reduced_order_model_ID2433/results/simulink/latest_simulink_run/`.
-
-To compare against the frame model, first produce the reference run (OpenSees,
-a few minutes), then run the ROM and its comparison in one command. From
-`reduced_order_model_ID2433/`:
-
-```bash
-python python_scripts/run_matched_reference_ID2433.py
-```
+To run it and compare with the frame in one step (after the reference run above),
+from `reduced_order_model_ID2433/`:
 
 ```matlab
 addpath('replay_and_tests','model_and_hysteresis_simulink')
 run_nltha_my_run_ID2433
 ```
 
-The first runs El Centro on the frame model along the same column line the ROM
-backbones were taken from. Everything for that record then sits in one folder,
-`reduced_order_model_ID2433/results/simulink/elCentro_scale_1/`: the reference in
-`reference_opensees/`, the ROM run in `rom_hybrid/`, and the overlay of
-Storeys 1-5 and the roof in `rom_hybrid/comparison/full_response_overlay.png`.
-Python ROM runs go to the matching `results/python/<record>_scale_<s>/` folder.
+## How the ROM input is built
 
-Neither model is tied to El Centro: both read any PEER `.AT2` record in g at any
-scale factor (`--record` / `--scale` in Python, `'Record'` / `'Scale'` in
-MATLAB). See "Any record, any scale" in `reduced_order_model_ID2433/README.md`.
-
-### Expected result, El Centro N-S scale 1, 31.18 s
-
-| Response | Simulink peak (mm) | Intermediate peak (mm) | Peak difference | Correlation |
-| --- | ---: | ---: | ---: | ---: |
-| Story 1 | 40.5 | 39.2 | +3.1% | 0.924 |
-| Story 2 | 46.2 | 42.3 | +9.2% | 0.938 |
-| Story 3 | 45.8 | 42.7 | +7.2% | 0.938 |
-| Story 4 | 45.1 | 46.2 | -2.4% | 0.879 |
-| Story 5 | 35.9 | 43.2 | -17.0% | 0.800 |
-| Roof | 177.8 | 192.7 | -7.8% | 0.947 |
-
-Story 5's peak difference comes from one early excursion at 2.3 s; its history
-error is lower than that of the backbones it replaced.
-
-## 1. Load patterns from the frame's modes
+The committed CSV files in `model_and_hysteresis_simulink/input_data/` and
+`input_data_sets/` are the ROM input, so the steps below are only needed to
+rebuild them after changing the frame model. Each pushover takes several minutes.
 
 ```bash
 cd intermidiate_fidelity_ID2433_lumped_plasticity
-python compute_frame_modal_patterns.py
+python compute_frame_modal_patterns.py      # one SRSS load pattern per storey
+python backbone_height_pattern.py           # cyclic pushover, height-proportional pattern
+python backbone_story1_modal_pattern.py     # one run per target storey (1 to 5),
+python backbone_story2_modal_pattern.py     # each with an isolation pair so the
+python backbone_story3_modal_pattern.py     # target storey yields first
+python backbone_story4_modal_pattern_extended.py
+python backbone_story5_modal_pattern.py
+
+cd ../reduced_order_model_ID2433
+python python_scripts/build_storey_targeted_backbone_ID2433.py   # -> input_data_sets/storey_targeted_patterns
 ```
 
-Builds the frame, runs an eigen analysis and forms one load pattern per target
-storey: each mode's peak floor forces, weighted by that mode's signed share of
-the **target storey's** SRSS peak shear, scaled to a roof force of 1. The
-spectrum is generic (Sa = 1 up to 0.6 s, 0.6/T above), so the patterns depend on
-the structure only, not on any ground motion.
+All launchers run the same extraction (`backbone_extraction_main.py`): three
+cycles per drift level, and the envelope keeps the largest force at each level.
+The yield point is where the storey force first falls 5 % below `kUnload·d` on
+the first-loading path.
 
-| Storey | Floor 1 → roof | Shear share, modes 1 / 2 / 3 |
-| --- | --- | --- |
-| 4 | -0.076, -0.067, 0.157, 0.676, 1.000 | 74% / 25% / 0% |
-| 5 | -0.089, -0.142, -0.052, 0.338, 1.000 | 47% / 43% / 9% |
-
-Creates `results/modal_patterns_from_frame_model/`.
-
-## 2. Cyclic pushover extraction
-
-```bash
-python backbone_extraction.py                        # height-proportional pattern
-python backbone_extraction_story4_modal_pattern.py   # Storey 4 target
-python backbone_extraction_story5_modal_pattern.py   # Storey 5 target
-```
-
-Three cycles per drift level, positive then negative; the envelope keeps the
-largest absolute force at each level. Each run takes a few minutes and writes
-its own results folder.
-
-Set `ID2433_MODAL_PATTERN_SOURCE=shear` to reproduce the earlier runs that used
-a 5-DOF shear-model estimate of the modes instead of the frame's own modes.
-
-Compare the resulting Storey 4 and Storey 5 envelopes:
-
-```bash
-python compare_modal_backbones.py
-```
-
-## 3. Build the ROM input
-
-`reduced_order_model_ID2433/model_and_hysteresis_simulink/input_data/` holds the active
-backbone: Storeys 1-3 from the height-pattern run, Storeys 4-5 from the
-modal-pattern runs. `yield_points.csv` gives each storey's yield displacement,
-the first point on the full-resolution first-loading path where the storey force
-falls 5% below `kUnload·d`; the yield force is read from the backbone.
-
-`input_data_sets/` holds alternatives, selectable before running the workspace:
-
-```matlab
-backboneSet = 'height_cyclic_story5_pushover_extension';
-workspace_ID2433
-```
-
-| `backboneSet` | Backbone |
+| Backbone set (`--set` / `backboneSet`) | Storeys calibrated from |
 | --- | --- |
-| `input_data` (default) | active input, identical to `hybrid_height_s123_frame_modal_s45` |
-| `hybrid_height_s123_frame_modal_s45` | Storeys 1-3 height pattern, 4-5 frame-model modal patterns |
-| `hybrid_height_s123_modal_s45` | Storeys 1-3 height pattern, 4-5 earlier shear-model modal patterns |
-| `height_cyclic_story5_pushover_extension` | height pattern; Storey 5 extended to ±120 mm by a post-failure roof-load pushover |
-| `height_cyclic_only` | height pattern only; Storey 5 ends near ±30 mm, so El Centro stops at about 2.2 s |
-| `storey_targeted_patterns` | every storey from its own SRSS modal pattern (Storeys 1-4 with an isolation pair, to 8 % drift); built by `python_scripts/build_storey_targeted_backbone_ID2433.py` |
+| `input_data` (default) | Storeys 1-3 height pattern, 4-5 storey modal patterns |
+| `storey_targeted_patterns` | Every storey from its own modal pattern, up to 8 % drift (used for the IDA) |
+| `height_cyclic_only` | Height pattern only (storey 5 ends near 30 mm) |
+| `height_cyclic_story5_pushover_extension` | Height pattern, storey 5 extended by a roof pushover |
 
-`build_hybrid_backbone_ID2433.py` and `build_input_data_sets_ID2433.py` under
-`reduced_order_model_ID2433/python_scripts/` document how these were assembled. They
-read the full-resolution extraction histories, which are too large to keep here,
-so they are included for provenance rather than for re-running.
+## IDA with the FEMA P695 records
 
-## 4. Reference NLTHA of the frame model
+1. Download the 42 records from PEER into `ground_motions/` (list and steps in
+   [`ground_motions/README.md`](ground_motions/README.md); they cannot be
+   redistributed here).
+2. Reference IDA of the frame (the slow step; records run in parallel):
+   `python intermidiate_fidelity_ID2433_lumped_plasticity/ida_intermediate_fidelity_id2433.py --workers 12`
+3. ROM IDA and comparison:
+   `python calibration_ROM_IDA/ida_python_rom_id2433.py --set storey_targeted_patterns`
+4. Refresh the summary: `python key_results/collect_key_results.py`
 
-```bash
-cd intermidiate_fidelity_ID2433_lumped_plasticity
-python nltha_intermediate_fidelity_id2433.py
-```
+Records are scaled to Sa(T1 = 1.84 s, 5 %) from 0.05 g to 2.00 g. The frame is
+taken as collapsed at the first non-converged run or MIDR of at least 10 %; the
+ROM stops when a storey reaches the end of its calibrated backbone.
 
-With no arguments: El Centro N-S, scale 1, through 31.18 s, on node line 306.
-Every run, El Centro included, goes to its own folder
-`nltha_results/<record>_scale_<s>/` (for example `nltha_results/elCentro_scale_1/`;
-`_node<N>` is added for another `--top-node`). Another record or scale:
-`--record file.AT2 --scale 2.5`. `--all` runs El Centro and every AT2 in
-`ground_motions/` that has no completed folder yet; add a record there and run
-`--all` again. Earlier El Centro outputs are kept in `nltha_results/legacy/`. The comparison in the quick start instead
-uses `run_matched_reference_ID2433.py`, which runs the same record on the
-rightmost column line, the one the ROM backbones were taken from, and expresses
-displacements relative to the gravity state.
+## Modelling assumptions and limits
 
-## Tests
+- The ROM solves `M ẍ + C ẋ + Tsᵀ F(Ts x) = -M r a_g`. All restoring force comes
+  from the storey springs; the elastic stiffness `Ks` only forms Rayleigh damping.
+- Storey springs are uncoupled: each depends only on its own drift. Mode 1
+  matches the frame without tuning; modes 2 and 3 come out softer.
+- Hysteresis is peak-oriented and non-degrading: no cyclic strength loss or pinching.
+- Storey force includes the leaning-column (P-Delta) force. Drifts are measured
+  from the gravity equilibrium state.
+- The ROM cannot predict collapse past the end of its calibrated backbones.
 
-```matlab
-cd reduced_order_model_ID2433/replay_and_tests
-addpath('../model_and_hysteresis_simulink')
-assertSuccess(runtests('test_peak_oriented_ID2433.m'))
-```
+## What is not in this repository
 
-23 tests covering the hysteresis rules: loading in both directions, pre-yield
-retracing, unloading and reloading targets, nested loops, stored peaks and the
-calibrated-range guard.
-
-## Modelling notes
-
-- The ROM solves `M ẍ + C ẋ + Tsᵀ F(Ts x) = -M r a_g`. The restoring force comes
-  only from the storey springs; `Ks` is used solely to form Rayleigh damping.
-- Hysteresis: peak-oriented, non-degrading, with a fixed envelope and unloading
-  stiffness. No cyclic strength loss or pinching. Details in
-  `reduced_order_model_ID2433/docs/README_peak_oriented_ID2433.md`.
-- Storey force is the primary frame force plus the leaning-column (P-Delta)
-  force, matching the ROM's reference definition.
-- Backbone displacements are interstorey displacements relative to the gravity
-  equilibrium state.
+- Analysis results (several GB). Every result folder is rebuilt by the scripts;
+  only `key_results/` is tracked.
+- The FEMA P695 records (PEER copyright). El Centro is included.
+- Development-only check, diagnosis and test scripts.
 
 ## License and citation
 
-The code in this repository is released under the [MIT License](LICENSE).
-If you use it in your work, please cite it using [`CITATION.cff`](CITATION.cff)
-(GitHub shows this as "Cite this repository" on the repository page).
+The code is released under the [MIT License](LICENSE). If you use it, please
+cite it with [`CITATION.cff`](CITATION.cff) ("Cite this repository" on GitHub).
 
-The El Centro record and the published data the models are built from
-remain the property of their original sources.
+The IF model is adapted from the research group's Excel-VBA/Tcl frame modelling
+tool. Building data: Badal and Sinha (2019), *Archetypical SMRF Buildings*. Ground
+motions: PEER NGA-West2 database. Hinge parameters: Haselton et al. These
+remain the property of their original authors.
