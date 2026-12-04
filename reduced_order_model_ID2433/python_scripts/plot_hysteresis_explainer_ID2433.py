@@ -359,10 +359,11 @@ def fig2_rules(bb):
     # (b) elastic unloading after yield
     draw_legs(b, tr, history=[], current=[0])
     draw_legs(b, tr, history=[], current=[1])
-    mark(b, 80, f80, f"reversal (dᵣ, Fᵣ)\n= (80, {f80:.0f} kN)", (90, 1350))
+    mark(b, 80, f80, f"reversal (dᵣ, Fᵣ)\n= (80, {f80:.0f} kN)", (110, 700),
+         ha="right")  # right-aligned so the label stays inside the axes
     mark(b, d0, 0, f"F = 0 at d₀ = dᵣ − Fᵣ / k₀\n= {num(d0, 1)} mm", (45, -550),
          color=MODE_COLORS[1])
-    b.text(62, 900, "slope k₀", color=MODE_COLORS[1], fontsize=12, rotation=0)
+    b.text(21, 650, "slope k₀", color=MODE_COLORS[1], fontsize=12, rotation=0)
     b.text(-5, -1600, "After yield, a reversal unloads\nalong a straight line with the\n"
            "initial stiffness k₀ (no degradation)", fontsize=12, color=INK, va="center")
     b.set_title("② Unload elastically with slope k₀")
@@ -382,8 +383,8 @@ def fig2_rules(bb):
     draw_legs(e, tr, history=[0, 1, 2], current=[3, 4, 5])
     mark(e, -60, fm60, f"reversal\n(−60, {num(fm60)})", (-28, -2060))  # kept inside the axes
     mark(e, d0b, 0, f"d₀ = {num(d0b, 1)} mm", (-45, 450), color=MODE_COLORS[1], ha="center")
-    mark(e, 80, f80, f"target = stored peak\n(dₚ⁺, Fₚ⁺) = (80, {num(f80)})", (88, 1150),
-         color=MODE_COLORS[2])
+    mark(e, 80, f80, f"target = stored peak\n(dₚ⁺, Fₚ⁺) = (80, {num(f80)})", (110, 550),
+         color=MODE_COLORS[2], ha="right")  # right-aligned so the label stays inside the axes
     e.text(-77, 1750, "Peak-oriented: reload aims at the\nlargest earlier peak on that side;\n"
            "beyond it, follow the backbone and\nstore the new peak", fontsize=12,
            color=INK, va="center")
