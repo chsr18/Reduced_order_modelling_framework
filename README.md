@@ -12,6 +12,8 @@ Undergraduate research project (CE4901, CE4902 and CE4050) by **Cholleti Srishan
 Reddy**, Department of Civil Engineering, IIT Madras, guided by **Prof. Prakash
 Singh Badal**.
 
+**Presentation:** [CE4050 project slides (PDF, 13 slides)](docs/CE4050_presentation.pdf), the quickest overview of the method and results.
+
 ## The building
 
 Building ID 2433 from the archetype set of Badal and Sinha (2019), *Archetypical

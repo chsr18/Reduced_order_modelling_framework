@@ -33,6 +33,7 @@ refernences_highfidelity/
 !/README.md
 !/LICENSE
 !/CITATION.cff
+!/docs/CE4050_presentation.pdf
 
 # Shared ground motions of every model (in g). Only El Centro (the OpenSees
 # example record) and the README are tracked. The FEMA P695 records (*.AT2)
